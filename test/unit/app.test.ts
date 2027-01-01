@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApp } from "../../src/server/app";
-import type { ClassParserPort, GitPort } from "../../src/core/ports";
+import type { ClassParserPort, GitPort, WorkTreePort } from "../../src/core/ports";
 
 let webRoot: string;
 beforeAll(() => {
@@ -239,6 +239,68 @@ describe("GET /api/class-diagram", () => {
       classParser: parser,
     });
     const res = await failing.request("/api/class-diagram");
+    expect(res.status).toBe(500);
+    expect(await res.text()).toBe('{"error":"git-failed"}');
+    expect(res.headers.get("cache-control")).toBe("no-store");
+  });
+});
+
+describe("GET /api/metrics", () => {
+  const work: WorkTreePort = {
+    readWorkFile: (path) =>
+      Promise.resolve(
+        path === "coverage.xml"
+          ? '<coverage><class filename="a.py" line-rate="0.75"/></coverage>'
+          : null,
+      ),
+  };
+  const pyGit: GitPort = {
+    ...git,
+    diff: () => Promise.resolve({ nameStatus: "M\0a.py\0", numstat: "1\t1\ta.py\0" }),
+  };
+  const app = createApp({ git: pyGit, workTree: work, repoName: "sample" });
+  it("編集中のブランチの、指標を返す。キャッシュさせない", async () => {
+    const res = await app.request("/api/metrics");
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    expect(await res.json()).toEqual({
+      branch: "feature/x",
+      base: "main",
+      files: [
+        {
+          path: "a.py",
+          language: "python",
+          metrics: {
+            coverage: { head: 75, base: null },
+            complexity: { head: null, base: null },
+          },
+        },
+      ],
+      unavailable: [{ language: "python", metric: "complexity" }],
+      notes: { truncated: false },
+    });
+  });
+  it("ref を受ける。一覧にないブランチは 400", async () => {
+    expect(await (await app.request("/api/metrics?ref=main")).json()).toMatchObject({
+      branch: "main",
+    });
+    const res = await app.request("/api/metrics?ref=nope");
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: "unknown-branch" });
+  });
+  it("対象か、作業中のフォルダーの口がなければ 503", async () => {
+    for (const a of [createApp({ workTree: work }), createApp({ git: pyGit })]) {
+      const res = await a.request("/api/metrics");
+      expect(res.status).toBe(503);
+      expect(await res.json()).toEqual({ error: "no-target" });
+    }
+  });
+  it("git が失敗したら、中身を含めず 500", async () => {
+    const failing = createApp({
+      git: { ...pyGit, readBranchFile: () => Promise.reject(new Error("SECRET source")) },
+      workTree: work,
+    });
+    const res = await failing.request("/api/metrics");
     expect(res.status).toBe(500);
     expect(await res.text()).toBe('{"error":"git-failed"}');
     expect(res.headers.get("cache-control")).toBe("no-store");
