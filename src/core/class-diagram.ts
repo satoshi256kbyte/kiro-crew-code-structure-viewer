@@ -61,9 +61,13 @@ export function classStates(
  * 名前に当たるクラスを決める。削除したクラスからは、追加したクラスを除き、それ以外からは、削除したクラスを除く。
  * 同じファイルにあればそれ、なければ、1 つに決まるときだけ。決まらなければ null。
  */
-function resolve(entries: readonly Entry[], source: Entry, name: string): Entry | null {
+function resolve(
+  byName: ReadonlyMap<string, readonly Entry[]>,
+  source: Entry,
+  name: string,
+): Entry | null {
   const skip = source.state === "deleted" ? "added" : "deleted";
-  const pool = entries.filter((e) => e.parsed.name === name && e.state !== skip);
+  const pool = (byName.get(name) ?? []).filter((e) => e.state !== skip);
   const sameFile = pool.find((e) => e.path === source.path);
   if (sameFile !== undefined) return sameFile;
   return pool.length === 1 ? (pool[0] ?? null) : null;
@@ -103,10 +107,17 @@ export function buildDiagram(entries: readonly Entry[]): {
   });
   const idOf = new Map(entries.map((e, i) => [e, ids[i] ?? ""]));
 
+  const byName = new Map<string, Entry[]>();
+  for (const e of entries) {
+    const same = byName.get(e.parsed.name);
+    if (same === undefined) byName.set(e.parsed.name, [e]);
+    else same.push(e);
+  }
+
   const relations: Relation[] = [];
   const paired = new Set<string>();
   const add = (kind: Relation["kind"], from: Entry, name: string): void => {
-    const target = resolve(entries, from, name);
+    const target = resolve(byName, from, name);
     if (target === null || target === from) return;
     const a = idOf.get(from) ?? "";
     const b = idOf.get(target) ?? "";

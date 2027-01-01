@@ -7,41 +7,41 @@
 
 ## Phase 1: 準備
 
-- [ ] T001 依存を足す: `web-tree-sitter`、`tree-sitter-python`、`tree-sitter-typescript`(版を固定)。
+- [x] T001 依存を足す: `web-tree-sitter`、`tree-sitter-python`、`tree-sitter-typescript`(版を固定)。
   `pnpm-workspace.yaml` の `allowBuilds` に、文法のパッケージを `false` で書く。`pnpm-lock.yaml` を更新する
-- [ ] T002 [P] `test/fixtures/change-tree.ts`: 基準のコミットに `lib/animals.py`、`lib/legacy.py`、`src/store.ts` を足し、
+- [x] T002 [P] `test/fixtures/change-tree.ts`: 基準のコミットに `lib/animals.py`、`lib/legacy.py`、`src/store.ts` を足し、
   `feature/classes`(追加、更新、削除、変更のないクラス、対応していないファイル)を足す。
   既存のテスト(ブランチの一覧など)を直す
 
 ## Phase 2: 土台(core)
 
-- [ ] T010 [P] 赤: `test/unit/class-diagram.test.ts` と `test/property/class-diagram.test.ts`
+- [x] T010 [P] 赤: `test/unit/class-diagram.test.ts` と `test/property/class-diagram.test.ts`
   (状態の決め方、関係の決め方、同名の線、自分自身への線、200 の切り、id の重なり)
-- [ ] T011 `src/core/class-diagram.ts` を実装し、緑にする
-- [ ] T012 [P] 赤: `test/unit/class-diagram-service.test.ts`(偽の `GitPort` と `ClassParserPort`。FR-001〜003、006、007、010、
+- [x] T011 `src/core/class-diagram.ts` を実装し、緑にする
+- [x] T012 [P] 赤: `test/unit/class-diagram-service.test.ts`(偽の `GitPort` と `ClassParserPort`。FR-001〜003、006、007、010、
   秘密のファイルを読まない、文字でないファイルを読まない、1 MB、30 ファイルの上限、構文の誤り)
-- [ ] T013 `GitPort` と `ClassParserPort` の口を足し、`src/core/class-diagram-service.ts` を実装して、緑にする
+- [x] T013 `GitPort` と `ClassParserPort` の口を足し、`src/core/class-diagram-service.ts` を実装して、緑にする
 
 ## Phase 3: アダプター、API、画面
 
-- [ ] T020 赤: `test/unit/class-parser.test.ts`(本物の文法。Python、TypeScript のクラス、継承、利用、メソッド、入れ子、
+- [x] T020 赤: `test/unit/class-parser.test.ts`(本物の文法。Python、TypeScript のクラス、継承、利用、メソッド、入れ子、
   デコレーター、構文の誤り、日本語と `$` の名前、拡張子)
-- [ ] T021 `src/adapters/class-parser.ts` を実装し、緑にする
-- [ ] T022 赤: `test/unit/git-adapter.test.ts` に `readBranchFile`、`readBaseFile`、`findClassFiles`
-- [ ] T023 `src/adapters/git.ts` を実装し、緑にする
-- [ ] T024 赤: `test/unit/app.test.ts` に `/api/class-diagram`(200、400、503、500)
-- [ ] T025 `src/server/app.ts`、`main.ts` を実装し、緑にする。`build` で、`web-tree-sitter` を外に置き、Dockerfile に `node_modules` を持ち込む
-- [ ] T026 赤: `test/unit/class-diagram-layout.test.ts`(層、循環、幅)
-- [ ] T027 `src/web/class-diagram-layout.ts` を実装し、緑にする
-- [ ] T028 赤: E2E `test/e2e-web/クラス図/*.spec.ts`(10 個のシナリオ。名前は id と同じ)
-- [ ] T029 `src/web/` に、`ClassDiagram.tsx`(欄、SVG、図の見方)、`ChangeTree.tsx` の変更、`style.css` を実装する
-- [ ] T030 E2E を、この機能の spec だけで動かし、緑にする
+- [x] T021 `src/adapters/class-parser.ts` を実装し、緑にする
+- [x] T022 赤: `test/unit/git-adapter.test.ts` に `readBranchFile`、`readBaseFile`、`findClassFiles`
+- [x] T023 `src/adapters/git.ts` を実装し、緑にする
+- [x] T024 赤: `test/unit/app.test.ts` に `/api/class-diagram`(200、400、503、500)
+- [x] T025 `src/server/app.ts`、`main.ts` を実装し、緑にする。`build` で、`web-tree-sitter` を外に置き、Dockerfile に `node_modules` を持ち込む
+- [x] T026 赤: `test/unit/class-diagram-layout.test.ts`(層、循環、幅)
+- [x] T027 `src/web/class-diagram-layout.ts` を実装し、緑にする
+- [x] T028 赤: E2E `test/e2e-web/クラス図/*.spec.ts`(10 個のシナリオ。名前は id と同じ)
+- [x] T029 `src/web/` に、`ClassDiagram.tsx`(欄、SVG、図の見方)、`ChangeTree.tsx` の変更、`style.css` を実装する
+- [x] T030 E2E を、この機能の spec だけで動かし、緑にする
 
 ## Phase 4: 仕上げ
 
 - [ ] T040 品質ゲートを、終了コードで確かめる(format:check、lint、check:read-only、typecheck、test:coverage、lint:md、build、test:mutation)
 - [ ] T041 `/speckit.analyze` を、実装の後にもう一度動かす
-- [ ] T042 SC-001: 100 ファイルの変更で、アダプターとサービスを通した時間を測る(CHK007)
+- [x] T042 SC-001: 100 ファイルの変更で、アダプターとサービスを通した時間を測る(CHK007)
 - [ ] T043 PR を出し、CI を緑にする。SCA(OSV-Scanner)が通ることを確かめる
 
 ## 依存
