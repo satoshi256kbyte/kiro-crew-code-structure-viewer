@@ -101,6 +101,59 @@
 | 503 | `{"error":"no-target"}` | `TARGET_REPO` がない |
 | 500 | `{"error":"git-failed"}` | git が失敗した。中身は書かない |
 
+## `GET /api/class-diagram`
+
+選んだブランチの、変更したファイルにあるクラスと、クラスどうしの関係を返す。変更したファイルのクラスが、継承、利用している、
+変更のないファイルのクラスも、1 段だけ含める。
+
+| クエリ | 意味 |
+| --- | --- |
+| `ref`(任意) | 見るブランチ。`/api/change-tree` と同じ決め方 |
+
+### 200(class-diagram)
+
+```json
+{
+  "branch": "feature/classes",
+  "base": "main",
+  "classes": [
+    {
+      "id": "lib/animals.py#Dog",
+      "name": "Dog",
+      "kind": "class",
+      "path": "lib/animals.py",
+      "language": "python",
+      "status": "modified",
+      "methods": ["bark", "fetch"],
+      "moreMethods": 0
+    }
+  ],
+  "relations": [{ "kind": "inherits", "from": "lib/animals.py#Puppy", "to": "lib/animals.py#Dog" }],
+  "notes": { "unsupportedFiles": 1, "unreadableFiles": 0, "truncated": false }
+}
+```
+
+- `id` は、`<パス>#<名前>`。同じファイルに同じ名前が複数あるときは、2 つ目から `#2`、`#3` を付ける。
+- `kind` は `class`、`interface`。`language` は `python`、`typescript`。
+- `status` は `added`、`modified`、`deleted`、`unchanged`。`deleted` は、基準ブランチから分かれたところの中身から読む。
+  変更のないファイルのクラスは `unchanged`。
+- `methods` は、メソッドの名前(20 まで)。超えた数が `moreMethods`。
+- `relations` の `kind` は `inherits`(継承。TypeScript の実装を含む)、`uses`(利用)。`from` が、子、または使う側。
+  同じ組は、`inherits` だけを返す。自分自身への関係は返さない。
+- `notes.unsupportedFiles` は、対応していない言語の、変更したファイルの数。文字でないファイルと、鍵や認証情報のファイルは、
+  読まず、数えない。`notes.unreadableFiles` は、読めなかったファイルの数(1 MB を超える、形が読み取れない)。
+- `notes.truncated` は、クラスが 200 を超えて、省いたとき `true`。
+- 基準ブランチがないとき、`classes` と `relations` は空、`notes` は 0 と `false`。ブランチがないとき、`branch` と `base` は `null`。
+- 対応する拡張子は、Python が `.py`。TypeScript が `.ts`、`.tsx`、`.mts`、`.cts`。
+
+### エラー(class-diagram)
+
+| 状態 | 本文 | 条件 |
+| --- | --- | --- |
+| 400 | `{"error":"unknown-branch"}` | `ref` が一覧にない |
+| 503 | `{"error":"no-target"}` | `TARGET_REPO` がない |
+| 500 | `{"error":"git-failed"}` | git が失敗した。中身は書かない |
+
 ## 決めたこと
 
 クエリの名前を `ref` にしたのは、`check:read-only` が、`branch` という文字列を、git の書き込みのサブコマンドとして止めるため
@@ -110,3 +163,6 @@
 
 `path` は、変更ツリーにあるものだけを受ける。リポジトリの外のパスは、形を見て断り、変更ツリーとの照合でも断る(constitution II)。
 git には、パスを、`--literal-pathspecs` と `--` のあとで渡す(`*` などを、パターンとして読ませない)。
+
+クラス図は、対象のファイルを、文字として読んで、形だけを調べる。対象のコードは動かさない(constitution I)。
+読むファイルは、git が返した、リポジトリの中のパスだけ(constitution II)。変更のないファイルを読む数は、30 まで。
