@@ -454,7 +454,7 @@ git の読み取りのサブコマンドは使わず、`.git` と、元のリポ
     "id": "/home/u/work/rsv-feat9",
     "repo": "rsv",
     "name": "rsv-feat9",
-    "kind": "worktree",
+    "kind": "linked",
     "ref": "feat/009-kiro-crew-embed",
     "detached": null
   },
@@ -474,7 +474,7 @@ git の読み取りのサブコマンドは使わず、`.git` と、元のリポ
 
 | フィールド | 意味 |
 | --- | --- |
-| `current` | 開いているフォルダー。`kind` は、ふつうのリポジトリなら `plain`、作業ツリーなら `worktree`。問題があるとき(`problem`)は `null` |
+| `current` | 開いているフォルダー。`kind` は、ふつうのリポジトリなら `plain`、作業ツリーなら `linked`。問題があるとき(`problem`)は `null` |
 | `current.ref` | そのフォルダーの `HEAD` が指すブランチ。特定のコミットを指す(detached)ときは `null` |
 | `current.detached` | detached のときの、短いコミットの名前(7 文字)。そうでないとき `null` |
 | `repos` | 元のリポジトリごとのグループ。グループの中は、元のリポジトリのフォルダーが先、残りは名前の順 |
@@ -552,7 +552,7 @@ API の形(上の各節)は、変わらない。
   "structuredContent": {
     "repo": "/home/u/work/rsv-feat9",
     "name": "rsv",
-    "kind": "worktree",
+    "kind": "linked",
     "ref": "feat/009-kiro-crew-embed",
     "detached": null
   },
