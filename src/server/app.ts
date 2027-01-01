@@ -1,6 +1,7 @@
 import { serveStatic } from "@hono/node-server/serve-static";
 import { Hono } from "hono";
 import { loadChangeTree } from "../core/change-tree-service";
+import { loadFileDiff } from "../core/file-diff-service";
 import type { GitPort } from "../core/ports";
 
 export interface AppOptions {
@@ -28,6 +29,25 @@ export function createApp(options: AppOptions = {}): Hono {
     try {
       const result = await loadChangeTree(git, repoName ?? "", c.req.query("ref"));
       return result.ok ? c.json(result.value) : c.json({ error: result.error }, 400);
+    } catch {
+      // git の出力や、理由の文は、ソースの中身を含みうるので、返さない(constitution II)
+      return c.json({ error: "git-failed" }, 500);
+    }
+  });
+
+  app.get("/api/file-diff", async (c) => {
+    c.header("Cache-Control", "no-store");
+    const { git } = options;
+    if (git === undefined) return c.json({ error: "no-target" }, 503);
+    try {
+      const result = await loadFileDiff(
+        git,
+        c.req.query("ref"),
+        c.req.query("path"),
+        c.req.query("view"),
+      );
+      if (result.ok) return c.json(result.value);
+      return c.json({ error: result.error }, result.error === "not-changed" ? 404 : 400);
     } catch {
       // git の出力や、理由の文は、ソースの中身を含みうるので、返さない(constitution II)
       return c.json({ error: "git-failed" }, 500);
