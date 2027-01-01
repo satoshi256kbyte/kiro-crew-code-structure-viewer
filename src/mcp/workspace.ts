@@ -9,7 +9,14 @@ import {
   type RepoLocation,
   type ResolveResult,
 } from "../core/repo-resolver";
-import { buildWorktrees, checkedOutAt, listWorktrees, problemWorktrees } from "../core/worktrees";
+import {
+  buildWorktrees,
+  checkedOutAt,
+  discoverGroups,
+  listWorktrees,
+  problemWorktrees,
+  type WorktreeGroup,
+} from "../core/worktrees";
 
 /** `createApp` が返す、API の入口のうち、使う部分。 */
 export interface ApiApp {
@@ -54,6 +61,8 @@ export interface Workspace {
   /** 既定で開くフォルダー(クライアントの作業フォルダー、環境変数、起動したフォルダーの順)。 */
   defaultTarget(): Promise<string>;
   open(target: string): Promise<ResolveResult>;
+  /** 許す範囲の中の、リポジトリの一覧(元のリポジトリごと)。開く対象が決まっていないときに、選ばせる。 */
+  repos(): Promise<WorktreeGroup[]>;
   api(
     location: RepoLocation,
     method: "GET" | "POST",
@@ -105,6 +114,9 @@ export function createWorkspace(deps: WorkspaceDeps): Workspace {
     },
     async open(target) {
       return resolveRepo(deps.layout, target, await allowedRoots());
+    },
+    async repos() {
+      return discoverGroups(deps.layout, await allowedRoots(), "");
     },
     async api(location, method, path, query, body) {
       const allowed = await allowedRoots();

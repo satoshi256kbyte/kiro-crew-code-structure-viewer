@@ -92,8 +92,8 @@ export async function listWorktrees(
   return { name: basename(mainDir ?? dirname(commonDir)), worktrees };
 }
 
-/** 範囲のフォルダーと、その直下のフォルダーのうち、リポジトリのものを、元のリポジトリごとにまとめる。 */
-async function discoverGroups(
+/** 範囲のフォルダーと、その直下のフォルダーのうち、リポジトリのものを、元のリポジトリごとにまとめる。`skip` の元の `.git` のグループは除く。 */
+export async function discoverGroups(
   layout: RepoLayoutPort,
   allowed: readonly string[],
   skip: string,
