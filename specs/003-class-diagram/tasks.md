@@ -39,8 +39,8 @@
 
 ## Phase 4: 仕上げ
 
-- [ ] T040 品質ゲートを、終了コードで確かめる(format:check、lint、check:read-only、typecheck、test:coverage、lint:md、build、test:mutation)
-- [ ] T041 `/speckit.analyze` を、実装の後にもう一度動かす
+- [x] T040 品質ゲートを、終了コードで確かめる(format:check、lint、check:read-only、typecheck、test:coverage、lint:md、build、test:mutation)
+- [x] T041 `/speckit.analyze` を、実装の後にもう一度動かす
 - [x] T042 SC-001: 100 ファイルの変更で、アダプターとサービスを通した時間を測る(CHK007)
 - [ ] T043 PR を出し、CI を緑にする。SCA(OSV-Scanner)が通ることを確かめる
 
