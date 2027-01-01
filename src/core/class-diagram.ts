@@ -1,5 +1,5 @@
 // クラスの状態と、クラスどうしの関係を決める。ここには、git の起動も、ファイルの読み書きも、構文の解析もない。
-import type { ClassKind, ParsedClass } from "./ports";
+import type { ClassKind, ParsedClass, ParsedMethod } from "./ports";
 
 export const MAX_CLASSES = 200;
 export const MAX_METHODS = 20;
@@ -13,9 +13,17 @@ export interface Entry {
   readonly path: string;
   readonly language: string;
   readonly parsed: ParsedClass;
+  /** 更新のクラスの、基準から分かれたところの中身。メソッドの突き合わせに使う。ないときは null(または、なし)。 */
+  readonly before?: ParsedClass | null;
   readonly state: ClassState;
   /** 変更のないファイルから、関係をたどって足したクラス。ここから出る関係は、たどらない。 */
   readonly external: boolean;
+}
+
+/** 箱の中のメソッド 1 つ。状態は、クラスと同じ名前を使う。 */
+export interface DiagramMethod {
+  readonly name: string;
+  readonly status: ClassState;
 }
 
 export interface DiagramClass {
@@ -25,7 +33,7 @@ export interface DiagramClass {
   readonly path: string;
   readonly language: string;
   readonly status: ClassState;
-  readonly methods: readonly string[];
+  readonly methods: readonly DiagramMethod[];
   readonly moreMethods: number;
 }
 
@@ -42,19 +50,29 @@ export interface Relation {
 export function classStates(
   before: readonly ParsedClass[] | null,
   after: readonly ParsedClass[] | null,
-): { parsed: ParsedClass; state: ClassState }[] {
-  if (after === null) return (before ?? []).map((parsed) => ({ parsed, state: "deleted" }));
-  if (before === null) return after.map((parsed) => ({ parsed, state: "added" }));
+): { parsed: ParsedClass; before: ParsedClass | null; state: ClassState }[] {
+  if (after === null)
+    return (before ?? []).map((parsed) => ({ parsed, before: null, state: "deleted" }));
+  if (before === null) return after.map((parsed) => ({ parsed, before: null, state: "added" }));
   const previous = new Map<string, ParsedClass>();
   for (const c of before) if (!previous.has(c.name)) previous.set(c.name, c);
-  const out: { parsed: ParsedClass; state: ClassState }[] = after.map((parsed) => {
-    const old = previous.get(parsed.name);
-    if (old === undefined) return { parsed, state: "added" };
-    return { parsed, state: old.digest === parsed.digest ? "unchanged" : "modified" };
-  });
+  const out: { parsed: ParsedClass; before: ParsedClass | null; state: ClassState }[] = after.map(
+    (parsed) => {
+      const old = previous.get(parsed.name);
+      if (old === undefined) return { parsed, before: null, state: "added" };
+      return {
+        parsed,
+        before: old,
+        state: old.digest === parsed.digest ? "unchanged" : "modified",
+      };
+    },
+  );
   const kept = new Set(after.map((c) => c.name));
   const removed = before.filter((c) => !kept.has(c.name));
-  return [...out, ...removed.map((parsed) => ({ parsed, state: "deleted" as const }))];
+  return [
+    ...out,
+    ...removed.map((parsed) => ({ parsed, before: null, state: "deleted" as const })),
+  ];
 }
 
 /**
@@ -71,6 +89,51 @@ function resolve(
   const sameFile = pool.find((e) => e.path === source.path);
   if (sameFile !== undefined) return sameFile;
   return pool.length === 1 ? (pool[0] ?? null) : null;
+}
+
+/** 同じ名前の中の、書かれた順の番号を付けた鍵。 */
+function keyed(methods: readonly ParsedMethod[]): Map<string, ParsedMethod> {
+  const seen = new Map<string, number>();
+  const out = new Map<string, ParsedMethod>();
+  for (const m of methods) {
+    const n = seen.get(m.name) ?? 0;
+    seen.set(m.name, n + 1);
+    out.set(`${m.name}\0${String(n)}`, m);
+  }
+  return out;
+}
+
+/**
+ * 更新のクラスの、前と後のメソッドを、(名前、同じ名前の中の番号)で突き合わせる。
+ * 並びは、追加と更新(後の順)、削除(前の順)、変更なし(後の順)。
+ */
+export function diffMethods(
+  before: readonly ParsedMethod[],
+  after: readonly ParsedMethod[],
+): DiagramMethod[] {
+  const previous = keyed(before);
+  const current = keyed(after);
+  const changed: DiagramMethod[] = [];
+  const same: DiagramMethod[] = [];
+  for (const [key, m] of current) {
+    const old = previous.get(key);
+    if (old === undefined) changed.push({ name: m.name, status: "added" });
+    else if (old.digest !== m.digest) changed.push({ name: m.name, status: "modified" });
+    else same.push({ name: m.name, status: "unchanged" });
+  }
+  const deleted: DiagramMethod[] = [];
+  for (const [key, m] of previous) {
+    if (!current.has(key)) deleted.push({ name: m.name, status: "deleted" });
+  }
+  return [...changed, ...deleted, ...same];
+}
+
+/** 箱に出すメソッド。更新のクラスだけ、前と突き合わせる。ほかは、すべて変更なし(書かれた順)。 */
+function boxMethods(e: Entry): DiagramMethod[] {
+  if (e.state === "modified" && e.before !== undefined && e.before !== null) {
+    return diffMethods(e.before.methods, e.parsed.methods);
+  }
+  return e.parsed.methods.map((m) => ({ name: m.name, status: "unchanged" as const }));
 }
 
 const IDENTIFIER = /^[\p{L}_$][\p{L}\p{N}_$]*$/u;
@@ -134,16 +197,19 @@ export function buildDiagram(entries: readonly Entry[]): {
   const kept = entries.slice(0, MAX_CLASSES);
   const keptIds = new Set(kept.map((e) => idOf.get(e)));
   return {
-    classes: kept.map((e) => ({
-      id: idOf.get(e) ?? "",
-      name: e.parsed.name,
-      kind: e.parsed.kind,
-      path: e.path,
-      language: e.language,
-      status: e.state,
-      methods: e.parsed.methods.slice(0, MAX_METHODS),
-      moreMethods: Math.max(0, e.parsed.methods.length - MAX_METHODS),
-    })),
+    classes: kept.map((e) => {
+      const methods = boxMethods(e);
+      return {
+        id: idOf.get(e) ?? "",
+        name: e.parsed.name,
+        kind: e.parsed.kind,
+        path: e.path,
+        language: e.language,
+        status: e.state,
+        methods: methods.slice(0, MAX_METHODS),
+        moreMethods: Math.max(0, methods.length - MAX_METHODS),
+      };
+    }),
     relations: relations.filter((r) => keptIds.has(r.from) && keptIds.has(r.to)),
     truncated: entries.length > MAX_CLASSES,
   };

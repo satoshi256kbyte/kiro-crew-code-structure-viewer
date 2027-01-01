@@ -178,7 +178,14 @@ describe("GET /api/class-diagram", () => {
     languageOf: (path) => (path.endsWith(".py") ? "python" : null),
     parse: () =>
       Promise.resolve([
-        { name: "A", kind: "class", bases: [], uses: [], methods: ["m"], digest: "d" },
+        {
+          name: "A",
+          kind: "class",
+          bases: [],
+          uses: [],
+          methods: [{ name: "m", digest: "d" }],
+          digest: "d",
+        },
       ]),
   };
   const pyGit: GitPort = {
@@ -202,7 +209,7 @@ describe("GET /api/class-diagram", () => {
           path: "a.py",
           language: "python",
           status: "added",
-          methods: ["m"],
+          methods: [{ name: "m", status: "unchanged" }],
           moreMethods: 0,
         },
       ],

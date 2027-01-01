@@ -30,7 +30,19 @@ const LEGEND = [
     "あるクラスが、別のクラスを部品として使っている関係です。使う側から使われる側へ、点線の矢印で引かれます。",
   ],
   ["colors", "枠の色", "緑は追加、黄は更新、赤は削除、灰色は変更のないクラスです。"],
+  [
+    "marks",
+    "メソッドの印",
+    "箱の中のメソッド(機能)の名前の左に付く印です。緑の + は追加、黄の ~ は更新、赤の - は削除したメソッドです。印のないメソッドは、変わっていません。",
+  ],
 ] as const;
+
+/** メソッドの印の、記号と説明(docs/機能-メソッドの変更表示.md の決まり)。変更なしには、印がない。 */
+const MARKS = {
+  added: ["+", "追加したメソッド"],
+  modified: ["~", "更新したメソッド"],
+  deleted: ["-", "削除したメソッド"],
+} as const;
 
 async function load(branch: string): Promise<State> {
   try {
@@ -153,11 +165,29 @@ function Diagram({ data }: { data: ClassDiagramResponse }) {
                 {c.name}
               </text>
               <line class="divider" x1="0" y1="44" x2={BOX_WIDTH} y2="44" />
-              {c.methods.map((m, i) => (
-                <text class="method" key={i} x="10" y={60 + i * 18}>
-                  {m}
-                </text>
-              ))}
+              {c.methods.map((m, i) => {
+                const mark = m.status === "unchanged" ? null : MARKS[m.status];
+                return (
+                  <g class="method-row" key={i} data-status={m.status}>
+                    {mark !== null && (
+                      <g class="mark-area">
+                        <title>{mark[1]}</title>
+                        <text
+                          class={`mark ${m.status}`}
+                          x="10"
+                          y={60 + i * 18}
+                          aria-label={mark[1]}
+                        >
+                          {mark[0]}
+                        </text>
+                      </g>
+                    )}
+                    <text class={`method ${m.status}`} x="24" y={60 + i * 18}>
+                      {m.name}
+                    </text>
+                  </g>
+                );
+              })}
               {c.moreMethods > 0 && (
                 <text class="more" x="10" y={60 + c.methods.length * 18}>
                   {`ほか ${String(c.moreMethods)} 個`}

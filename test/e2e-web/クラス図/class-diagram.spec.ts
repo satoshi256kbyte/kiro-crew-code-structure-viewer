@@ -24,7 +24,7 @@ test("クラス図/変更したファイルから出す", async ({ page }) => {
   await openClasses(page);
   const dog = box(page, "lib/animals.py#Dog");
   await expect(dog.locator(".name")).toHaveText("Dog");
-  await expect(dog.locator(".method")).toHaveText(["bark", "fetch"]);
+  await expect(dog.locator(".method")).toHaveText(["fetch", "bark"]);
   await expect(box(page, "src/order.ts#Order").locator(".method")).toHaveText([
     "constructor",
     "pay",
@@ -78,7 +78,7 @@ test("クラス図/PythonとTypeScript", async ({ page }) => {
 
 test("クラス図/図の見方", async ({ page }) => {
   await openClasses(page);
-  const items = ["箱", "継承の線", "利用の線", "枠の色"];
+  const items = ["箱", "継承の線", "利用の線", "枠の色", "メソッドの印"];
   await expect(legend(page).getByRole("button")).toHaveText(items);
   const tip = legend(page).getByRole("tooltip");
   await expect(tip).toHaveCount(0);

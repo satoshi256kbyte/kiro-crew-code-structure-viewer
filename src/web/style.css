@@ -182,6 +182,26 @@ button.name {
 .box .more {
   fill: #656d76;
 }
+.box .mark {
+  font-family: ui-monospace, monospace;
+  font-size: 12px;
+  font-weight: 700;
+}
+.box .mark.added,
+.box .method.added {
+  fill: #1a7f37;
+}
+.box .mark.modified,
+.box .method.modified {
+  fill: #9a6700;
+}
+.box .mark.deleted,
+.box .method.deleted {
+  fill: #cf222e;
+}
+.box .method.deleted {
+  text-decoration: line-through;
+}
 .edge {
   stroke: #57606a;
   stroke-width: 1.5;

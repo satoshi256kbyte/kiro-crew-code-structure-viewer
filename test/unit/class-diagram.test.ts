@@ -4,11 +4,13 @@ import {
   MAX_METHODS,
   buildDiagram,
   classStates,
+  diffMethods,
   lookupNames,
   type Entry,
 } from "../../src/core/class-diagram";
-import type { ParsedClass } from "../../src/core/ports";
+import type { ParsedClass, ParsedMethod } from "../../src/core/ports";
 
+const m = (name: string, digest: string = name): ParsedMethod => ({ name, digest });
 function cls(name: string, over: Partial<ParsedClass> = {}): ParsedClass {
   return { name, kind: "class", bases: [], uses: [], methods: [], digest: name, ...over };
 }
@@ -21,7 +23,9 @@ describe("classStates", () => {
     expect(classStates(null, [cls("A"), cls("B")]).map((c) => c.state)).toEqual(["added", "added"]);
   });
   it("削除のファイル(後がない)は、すべて削除", () => {
-    expect(classStates([cls("A")], null)).toEqual([{ parsed: cls("A"), state: "deleted" }]);
+    expect(classStates([cls("A")], null)).toEqual([
+      { parsed: cls("A"), before: null, state: "deleted" },
+    ]);
   });
   it("更新のファイルは、名前で突き合わせ、追加、更新、変更なし、削除に分ける", () => {
     const before = [cls("Same"), cls("Changed", { digest: "old" }), cls("Gone")];
@@ -35,9 +39,14 @@ describe("classStates", () => {
     ]);
   });
   it("後のクラスは、前の中身でなく、後の中身を持つ", () => {
-    const after = cls("A", { digest: "new", methods: ["m"] });
+    const after = cls("A", { digest: "new", methods: [m("m")] });
     const [only] = classStates([cls("A", { digest: "old" })], [after]);
     expect(only?.parsed).toBe(after);
+  });
+  it("突き合わせたクラスは、前の中身(before)も持つ。追加と削除は持たない", () => {
+    const old = cls("A", { digest: "old" });
+    const out = classStates([old, cls("Gone")], [cls("A", { digest: "new" }), cls("New")]);
+    expect(out.map((c) => c.before)).toEqual([old, null, null]);
   });
   it("同じ名前が複数あっても、前の最初のものと比べる", () => {
     const before = [cls("A", { digest: "1" }), cls("A", { digest: "2" })];
@@ -57,7 +66,8 @@ describe("buildDiagram", () => {
     expect(classes.map((c) => c.id)).toEqual(["a.py#A", "a.py#A#2", "a.py#A#3", "b.py#A"]);
   });
   it("箱の項目を、状態と言語つきで返す。メソッドは 20 まで、残りの数を返す", () => {
-    const methods = Array.from({ length: MAX_METHODS + 3 }, (_, i) => `m${String(i)}`);
+    const methods = Array.from({ length: MAX_METHODS + 3 }, (_, i) => m(`m${String(i)}`));
+    const plain = (x: ParsedMethod) => ({ name: x.name, status: "unchanged" });
     const { classes } = buildDiagram([
       entry("a.ts", cls("I", { kind: "interface", methods }), {
         language: "typescript",
@@ -72,13 +82,13 @@ describe("buildDiagram", () => {
         path: "a.ts",
         language: "typescript",
         status: "added",
-        methods: methods.slice(0, MAX_METHODS),
+        methods: methods.slice(0, MAX_METHODS).map(plain),
         moreMethods: 3,
       },
     ]);
   });
   it("メソッドがちょうど 20 なら、残りは 0", () => {
-    const methods = Array.from({ length: MAX_METHODS }, (_, i) => `m${String(i)}`);
+    const methods = Array.from({ length: MAX_METHODS }, (_, i) => m(`m${String(i)}`));
     const { classes } = buildDiagram([entry("a.py", cls("A", { methods }))]);
     expect(classes[0]?.methods).toHaveLength(MAX_METHODS);
     expect(classes[0]?.moreMethods).toBe(0);
@@ -185,5 +195,120 @@ describe("lookupNames", () => {
       entry("c.py", cls("Twin")),
     ];
     expect(lookupNames(entries)).toEqual([]);
+  });
+});
+
+const marks = (list: readonly { name: string; status: string }[]): string[] =>
+  list.map((x) => `${x.status}:${x.name}`);
+
+describe("diffMethods", () => {
+  it("前にだけあれば削除、後にだけあれば追加、文字が違えば更新、同じなら変更なし", () => {
+    const before = [m("keep"), m("edit", "1"), m("gone")];
+    const after = [m("keep"), m("edit", "2"), m("fresh")];
+    expect(marks(diffMethods(before, after))).toEqual([
+      "modified:edit",
+      "added:fresh",
+      "deleted:gone",
+      "unchanged:keep",
+    ]);
+  });
+  it("名前を変えたものは、元が削除、新しい名前が追加", () => {
+    expect(marks(diffMethods([m("old", "x")], [m("new", "x")]))).toEqual([
+      "added:new",
+      "deleted:old",
+    ]);
+  });
+  it("場所だけが変わり、文字が同じなら、変更なし(後の書かれた順)", () => {
+    expect(marks(diffMethods([m("a"), m("b")], [m("b"), m("a")]))).toEqual([
+      "unchanged:b",
+      "unchanged:a",
+    ]);
+  });
+  it("追加と更新は後の書かれた順、削除は前の書かれた順、変更なしは最後", () => {
+    const before = [m("d1"), m("u", "1"), m("d2"), m("s")];
+    const after = [m("s"), m("a1"), m("u", "2"), m("a2")];
+    expect(marks(diffMethods(before, after))).toEqual([
+      "added:a1",
+      "modified:u",
+      "added:a2",
+      "deleted:d1",
+      "deleted:d2",
+      "unchanged:s",
+    ]);
+  });
+  it("同じ名前が複数あるときは、書かれた順の、同じ番目どうしを突き合わせる", () => {
+    const before = [m("f", "1"), m("f", "2")];
+    expect(marks(diffMethods(before, [m("f", "1"), m("f", "3")]))).toEqual([
+      "modified:f",
+      "unchanged:f",
+    ]);
+    expect(marks(diffMethods(before, [m("f", "1")]))).toEqual(["deleted:f", "unchanged:f"]);
+    expect(marks(diffMethods([m("f", "1")], before))).toEqual(["added:f", "unchanged:f"]);
+  });
+  it("前も後もなければ、空", () => {
+    expect(diffMethods([], [])).toEqual([]);
+  });
+});
+
+describe("buildDiagram のメソッドの印", () => {
+  const before = cls("A", { methods: [m("keep"), m("edit", "1"), m("gone")], digest: "1" });
+  const after = cls("A", { methods: [m("keep"), m("edit", "2"), m("fresh")], digest: "2" });
+
+  it("更新のクラスだけ、前と後を突き合わせた印が付く", () => {
+    const { classes } = buildDiagram([entry("a.py", after, { state: "modified", before })]);
+    expect(marks(classes[0]?.methods ?? [])).toEqual([
+      "modified:edit",
+      "added:fresh",
+      "deleted:gone",
+      "unchanged:keep",
+    ]);
+    expect(classes[0]?.moreMethods).toBe(0);
+  });
+  it("追加、削除、変更なしのクラスは、すべて変更なし(書かれた順)", () => {
+    for (const state of ["added", "deleted", "unchanged"] as const) {
+      const { classes } = buildDiagram([entry("a.py", after, { state, before })]);
+      expect(marks(classes[0]?.methods ?? [])).toEqual([
+        "unchanged:keep",
+        "unchanged:edit",
+        "unchanged:fresh",
+      ]);
+    }
+  });
+  it("更新のクラスに前がなければ、すべて変更なし", () => {
+    const { classes } = buildDiagram([entry("a.py", after, { state: "modified" })]);
+    expect(classes[0]?.methods.every((x) => x.status === "unchanged")).toBe(true);
+  });
+  it("メソッドの外だけが変わったクラスは、印が付かない", () => {
+    const same = [m("a"), m("b")];
+    const { classes } = buildDiagram([
+      entry("a.py", cls("A", { methods: same, digest: "2" }), {
+        state: "modified",
+        before: cls("A", { methods: same, digest: "1" }),
+      }),
+    ]);
+    expect(marks(classes[0]?.methods ?? [])).toEqual(["unchanged:a", "unchanged:b"]);
+  });
+  it("20 を超えるとき、変更したメソッドを先に残し、削除も残りの数に入る", () => {
+    const base = Array.from({ length: MAX_METHODS + 2 }, (_, i) => m(`m${String(i)}`));
+    const changed = [
+      ...base.slice(0, MAX_METHODS),
+      m(`m${String(MAX_METHODS)}`, "new"),
+      m(`m${String(MAX_METHODS + 1)}`, "new"),
+    ];
+    const { classes } = buildDiagram([
+      entry("a.py", cls("A", { methods: changed, digest: "2" }), {
+        state: "modified",
+        before: cls("A", { methods: [...base, m("dropped")], digest: "1" }),
+      }),
+    ]);
+    const shown = marks(classes[0]?.methods ?? []);
+    expect(shown).toHaveLength(MAX_METHODS);
+    expect(shown.slice(0, 3)).toEqual([
+      `modified:m${String(MAX_METHODS)}`,
+      `modified:m${String(MAX_METHODS + 1)}`,
+      "deleted:dropped",
+    ]);
+    expect(shown[3]).toBe("unchanged:m0");
+    expect(classes[0]?.moreMethods).toBe(MAX_METHODS + 3 - MAX_METHODS);
   });
 });

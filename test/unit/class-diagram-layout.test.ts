@@ -3,7 +3,7 @@ import { BOX_WIDTH, GAP_X, GAP_Y, layoutDiagram } from "../../src/web/class-diag
 
 const box = (id: string, methods = 0) => ({
   id,
-  methods: Array.from({ length: methods }, () => "m"),
+  methods: Array.from({ length: methods }, () => ({ name: "m", status: "unchanged" as const })),
   moreMethods: 0,
 });
 
