@@ -5,3 +5,4 @@
 !pnpm-workspace.yaml
 !tsconfig.json
 !src
+!vite.config.ts

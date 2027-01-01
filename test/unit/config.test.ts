@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_HOST, DEFAULT_PORT, parsePort, readListenConfig } from "../../src/core/config";
+import {
+  DEFAULT_HOST,
+  DEFAULT_PORT,
+  DEFAULT_WEB_ROOT,
+  parsePort,
+  readListenConfig,
+  readTargetConfig,
+} from "../../src/core/config";
 
 describe("parsePort", () => {
   it("正しい番号はそのまま使う", () => {
@@ -23,5 +30,23 @@ describe("readListenConfig", () => {
       port: 9000,
       host: "0.0.0.0",
     });
+  });
+});
+
+describe("readTargetConfig", () => {
+  it("何もなければ、対象なしで、画面は dist/web", () => {
+    expect(readTargetConfig({})).toEqual({ targetRepo: null, webRoot: DEFAULT_WEB_ROOT });
+    expect(readTargetConfig({ TARGET_REPO: "", WEB_ROOT: "" })).toEqual({
+      targetRepo: null,
+      webRoot: DEFAULT_WEB_ROOT,
+    });
+  });
+  it("絶対パスだけを、対象として使う", () => {
+    expect(readTargetConfig({ TARGET_REPO: "/repo", WEB_ROOT: "/w" })).toEqual({
+      targetRepo: "/repo",
+      webRoot: "/w",
+    });
+    expect(readTargetConfig({ TARGET_REPO: "repo" }).targetRepo).toBeNull();
+    expect(readTargetConfig({ TARGET_REPO: "../repo" }).targetRepo).toBeNull();
   });
 });

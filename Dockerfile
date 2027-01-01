@@ -8,7 +8,7 @@ WORKDIR /app
 RUN npm install --global pnpm@12.30.1
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN pnpm install --frozen-lockfile
-COPY tsconfig.json ./
+COPY tsconfig.json vite.config.ts ./
 COPY src ./src
 RUN pnpm run build && pnpm prune --prod
 
@@ -22,6 +22,7 @@ ENV NODE_ENV=production \
     BIND_HOST=0.0.0.0
 WORKDIR /app
 COPY --from=build --chown=node:node /app/dist/server.mjs ./dist/server.mjs
+COPY --from=build --chown=node:node /app/dist/web ./dist/web
 USER 1000:1000
 EXPOSE 8080
 HEALTHCHECK --interval=10s --timeout=3s --start-period=10s --retries=3 \

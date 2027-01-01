@@ -28,7 +28,7 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: "node dist/server.mjs",
+    command: "node test/e2e-web/start-fixture-server.mts",
     url: `http://127.0.0.1:${String(APP_PORT)}/healthz`,
     env: { PORT: String(APP_PORT), BIND_HOST: "127.0.0.1" },
     reuseExistingServer: false,

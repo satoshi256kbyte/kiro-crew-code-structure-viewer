@@ -1,0 +1,50 @@
+body {
+  font-family: system-ui, sans-serif;
+  margin: 1rem 2rem;
+  color: #1f2328;
+}
+h1 {
+  font-size: 1.2rem;
+}
+.bar {
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+  margin-bottom: 0.5rem;
+}
+.totals {
+  display: flex;
+  gap: 0.75rem;
+}
+.tree ul {
+  list-style: none;
+  margin: 0;
+  padding-left: 1.25rem;
+}
+.tree > ul {
+  padding-left: 0;
+}
+.row {
+  display: flex;
+  gap: 0.75rem;
+  padding: 0.15rem 0;
+  font-family: ui-monospace, monospace;
+}
+.row.dir .name {
+  font-weight: 600;
+}
+.add {
+  color: #1a7f37;
+}
+.del {
+  color: #cf222e;
+}
+.status.added {
+  color: #1a7f37;
+}
+.status.deleted {
+  color: #cf222e;
+}
+.status.modified {
+  color: #9a6700;
+}

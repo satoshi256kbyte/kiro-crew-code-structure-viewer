@@ -20,3 +20,21 @@ export function readListenConfig(env: Readonly<Record<string, string | undefined
     host: host === undefined || host === "" ? DEFAULT_HOST : host,
   };
 }
+
+export const DEFAULT_WEB_ROOT = "dist/web";
+
+export interface TargetConfig {
+  /** 対象のリポジトリの絶対パス。指定がなければ null。 */
+  readonly targetRepo: string | null;
+  /** 画面のファイルの場所。 */
+  readonly webRoot: string;
+}
+
+export function readTargetConfig(env: Readonly<Record<string, string | undefined>>): TargetConfig {
+  const repo = env["TARGET_REPO"];
+  const webRoot = env["WEB_ROOT"];
+  return {
+    targetRepo: repo !== undefined && repo.startsWith("/") ? repo : null,
+    webRoot: webRoot === undefined || webRoot === "" ? DEFAULT_WEB_ROOT : webRoot,
+  };
+}
