@@ -28,6 +28,7 @@ describe("createGitPort", () => {
       "feature/diff",
       "feature/docs",
       "feature/methods",
+      "feature/metrics",
       "feature/same",
       "feature/tree",
       "main",

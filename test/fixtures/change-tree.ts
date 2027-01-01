@@ -7,6 +7,8 @@
 // feature/diff: main の最初のコミットから。src/long.txt の離れた 2 か所を変え、`<` と `&` を含むファイルを足す
 // feature/classes: main の最初のコミットから。Python と TypeScript のクラスを、追加、更新、削除する(クラス図)
 // feature/methods: main の最初のコミットから。メソッドを、追加、更新、削除、名前の変更、場所の移動、22 個のうち後ろ 2 つの更新をする(メソッドの変更表示)
+// feature/metrics: main の最初のコミットから。基準にある指標のレポート(coverage.xml、coverage/lcov.info、radon.json)と、Python、TypeScript のファイルを変える(指標)。
+//   TypeScript の複雑度のレポートは、どのコミットにもない
 import { execFileSync } from "node:child_process";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -119,6 +121,103 @@ function bigClass(changed: boolean): string {
   return `export class Big {\n${methods.join("")}}\n`;
 }
 
+// 指標の、基準の中身。カバレッジは、lib/calc.py が 60%(line-rate)、src/calc.ts が 80%(8/10)。複雑度は、lib/calc.py が最大 3
+const CALC_PY_BASE = [
+  "class Calculator:",
+  "    def add(self, a, b):",
+  "        return a + b",
+  "",
+  "    def classify(self, n):",
+  "        if n < 0:",
+  '            return "neg"',
+  '        return "pos"',
+  "",
+].join("\n");
+
+const CALC_PY_HEAD = [
+  "class Logger:",
+  "    def log(self, message):",
+  "        return message",
+  "",
+  "",
+  "class Cache:",
+  "    def get(self, key):",
+  "        return None",
+  "",
+  "",
+  "class Calculator:",
+  "    def add(self, a, b):",
+  "        Logger()",
+  "        Cache()",
+  "        return a + b",
+  "",
+  "    def classify(self, n):",
+  "        if n < 0:",
+  '            return "neg"',
+  "        elif n == 0:",
+  '            return "zero"',
+  '        return "pos"',
+  "",
+].join("\n");
+
+const CALC_TS_BASE =
+  "export class Summer {\n  total(items: number[]): number {\n    let sum = 0;\n    for (const n of items) sum += n;\n    return sum;\n  }\n}\n";
+const CALC_TS_HEAD =
+  "export class Summer {\n  total(items: number[]): number {\n    let sum = 0;\n    for (const n of items) sum += n;\n    return sum;\n  }\n\n  mean(items: number[]): number {\n    return items.length === 0 ? 0 : this.total(items) / items.length;\n  }\n}\n";
+
+/** Part1 から Part6 までの 6 つのクラスを使う Hub(結合度 6)。 */
+function hubSource(): string {
+  const parts = [1, 2, 3, 4, 5, 6].map((n) => `export class Part${String(n)} {}\n`);
+  const methods = [1, 2, 3, 4, 5, 6].map(
+    (n) => `  p${String(n)}(): Part${String(n)} {\n    return new Part${String(n)}();\n  }\n`,
+  );
+  return `${parts.join("")}\nexport class Hub {\n${methods.join("")}}\n`;
+}
+
+function coverageXml(calcRate: string, extra: string): string {
+  return [
+    '<?xml version="1.0" ?>',
+    `<coverage version="7" line-rate="${calcRate}">`,
+    "  <sources>",
+    "    <source>.</source>",
+    "  </sources>",
+    "  <packages>",
+    '    <package name="lib">',
+    "      <classes>",
+    `        <class name="calc.py" filename="lib/calc.py" line-rate="${calcRate}"><lines/></class>`,
+    extra,
+    "      </classes>",
+    "    </package>",
+    "  </packages>",
+    "</coverage>",
+    "",
+  ].join("\n");
+}
+
+const EXTRA_COVERAGE = `        <class name="extra.py" filename="lib/extra.py" line-rate="0.7"><lines>${Array.from(
+  { length: 10 },
+  (_, i) => `<line number="${String(i + 1)}" hits="${i < 7 ? "1" : "0"}"/>`,
+).join("")}</lines></class>`;
+
+function lcov(hit: number): string {
+  return `TN:\nSF:src/calc.ts\nLF:10\nLH:${String(hit)}\nend_of_record\n`;
+}
+
+function radon(max: number): string {
+  const block = (name: string, complexity: number): object => ({
+    type: "method",
+    rank: "A",
+    name,
+    classname: "Calculator",
+    lineno: 2,
+    endline: 3,
+    complexity,
+  });
+  return JSON.stringify({
+    "lib/calc.py": [block("add", 1), block("classify", max)],
+  });
+}
+
 export function buildChangeTreeRepo(dir: string): void {
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
@@ -148,6 +247,11 @@ export function buildChangeTreeRepo(dir: string): void {
   put(dir, "lib/gone.py", "class Gone:\n    def vanish(self):\n        return 1\n");
   put(dir, "src/big.ts", bigClass(false));
   put(dir, "src/labels.ts", LABELS_BASE);
+  put(dir, "lib/calc.py", CALC_PY_BASE);
+  put(dir, "src/calc.ts", CALC_TS_BASE);
+  put(dir, "coverage.xml", coverageXml("0.6", ""));
+  put(dir, "coverage/lcov.info", lcov(8));
+  put(dir, "radon.json", radon(3));
   git(dir, "add", "-A");
   git(dir, "commit", "-q", "-m", "base");
 
@@ -224,6 +328,17 @@ export function buildChangeTreeRepo(dir: string): void {
   put(dir, "src/labels.ts", LABELS_HEAD);
   git(dir, "add", "-A");
   git(dir, "commit", "-q", "-m", "methods");
+
+  git(dir, "checkout", "-q", "-b", "feature/metrics", "main");
+  put(dir, "lib/calc.py", CALC_PY_HEAD);
+  put(dir, "lib/extra.py", "class Extra:\n    def run(self):\n        return 1\n");
+  put(dir, "src/calc.ts", CALC_TS_HEAD);
+  put(dir, "src/hub.ts", hubSource());
+  put(dir, "coverage.xml", coverageXml("0.85", EXTRA_COVERAGE));
+  put(dir, "coverage/lcov.info", lcov(6));
+  put(dir, "radon.json", radon(12));
+  git(dir, "add", "-A");
+  git(dir, "commit", "-q", "-m", "metrics");
 
   git(dir, "checkout", "-q", "-b", "feature/diff", "main");
   const changed = longLines();
