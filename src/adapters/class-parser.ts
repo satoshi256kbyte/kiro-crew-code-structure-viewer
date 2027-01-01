@@ -132,7 +132,15 @@ function parseClasses(def: LanguageDefinition, root: Node): ParsedClass[] {
   });
 }
 
-export function createClassParser(): ClassParserPort {
+/** 解析の道具と文法の wasm の中身。1 つのファイルにまとめた配布(MCP サーバーの束)で、ファイルの場所を探さずに読むために渡す。 */
+export interface ParserAssets {
+  /** `web-tree-sitter/web-tree-sitter.wasm` の中身。 */
+  readonly runtime: Uint8Array;
+  /** 文法の wasm の中身。キーは、`tree-sitter-python/tree-sitter-python.wasm` のような、パッケージからのパス。 */
+  readonly grammars: Readonly<Record<string, Uint8Array>>;
+}
+
+export function createClassParser(assets?: ParserAssets): ClassParserPort {
   const require = createRequire(import.meta.url);
   const byExtension = new Map(
     LANGUAGES.flatMap((d) => Object.keys(d.grammars).map((ext) => [ext, d] as const)),
@@ -140,17 +148,25 @@ export function createClassParser(): ClassParserPort {
   // 解析の道具と文法は、使うときに 1 度だけ読む
   let ready: Promise<Parser> | null = null;
   const init = (): Promise<Parser> => {
-    ready ??= Parser.init({
-      locateFile: () => require.resolve("web-tree-sitter/web-tree-sitter.wasm"),
-    }).then(() => new Parser());
+    ready ??= Parser.init(
+      assets === undefined
+        ? { locateFile: () => require.resolve("web-tree-sitter/web-tree-sitter.wasm") }
+        : { wasmBinary: assets.runtime },
+    ).then(() => new Parser());
     return ready;
   };
   const languages = new Map<string, Promise<Language>>();
+  const grammarSource = (wasm: string): string | Uint8Array => {
+    if (assets === undefined) return require.resolve(wasm);
+    const bytes = assets.grammars[wasm];
+    if (bytes === undefined) throw new Error("grammar missing");
+    return bytes;
+  };
   const grammar = (wasm: string): Promise<Language> => {
     let loaded = languages.get(wasm);
     if (loaded === undefined) {
       // 文法は、解析の道具の準備が済んでから読む
-      loaded = init().then(() => Language.load(require.resolve(wasm)));
+      loaded = init().then(() => Language.load(grammarSource(wasm)));
       languages.set(wasm, loaded);
     }
     return loaded;

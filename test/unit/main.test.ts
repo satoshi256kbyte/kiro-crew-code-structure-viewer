@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { startServer } from "../../src/server/main";
 import { buildChangeTreeRepo } from "../fixtures/change-tree";
+import { buildWorktreeFixture, hideMainRepo } from "../fixtures/worktrees";
 
 describe("startServer", () => {
   it("指定のアドレスで待ち受け、/healthz に答える", async () => {
@@ -48,6 +49,70 @@ describe("startServer", () => {
       });
       const other = await fetch("http://127.0.0.1:18998/api/metrics?ref=feature/docs");
       expect(await other.json()).toMatchObject({ branch: "feature/docs", files: [] });
+    } finally {
+      await new Promise((resolve) => server.close(resolve));
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("startServer: 作業ツリー", () => {
+  it("作業ツリーを対象にすると、編集中のブランチはその HEAD。一覧も返す", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "rsv-main-wt-"));
+    const fx = buildWorktreeFixture(join(dir, "w"));
+    const server = startServer({ PORT: "18997", BIND_HOST: "127.0.0.1", TARGET_REPO: fx.docs });
+    try {
+      await new Promise((resolve) => server.once("listening", resolve));
+      const tree = await fetch("http://127.0.0.1:18997/api/change-tree");
+      expect(await tree.json()).toMatchObject({ repo: "wt-docs", branch: "feature/docs" });
+      const list = (await (await fetch("http://127.0.0.1:18997/api/worktrees")).json()) as {
+        current: { kind: string; ref: string };
+        repos: { name: string; worktrees: { name: string; selectable: boolean }[] }[];
+      };
+      expect(list.current).toMatchObject({ kind: "linked", ref: "feature/docs" });
+      expect(list.repos[0]?.name).toBe("main");
+      // 渡されたのは、この作業ツリーだけ。ほかは、見せるが、選べない
+      expect(list.repos[0]?.worktrees.find((w) => w.name === "wt-metrics")?.selectable).toBe(false);
+    } finally {
+      await new Promise((resolve) => server.close(resolve));
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("元のリポジトリが見えないと、500 ではなく、503 と理由。一覧にも理由が出る", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "rsv-main-hide-"));
+    const fx = buildWorktreeFixture(join(dir, "w"));
+    hideMainRepo(fx);
+    const server = startServer({ PORT: "18996", BIND_HOST: "127.0.0.1", TARGET_REPO: fx.docs });
+    try {
+      await new Promise((resolve) => server.once("listening", resolve));
+      const tree = await fetch("http://127.0.0.1:18996/api/change-tree");
+      expect(tree.status).toBe(503);
+      expect(await tree.json()).toEqual({ error: "pointer-not-visible" });
+      const list = await fetch("http://127.0.0.1:18996/api/worktrees");
+      expect(await list.json()).toEqual({
+        current: null,
+        repos: [],
+        problem: "pointer-not-visible",
+      });
+    } finally {
+      await new Promise((resolve) => server.close(resolve));
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("リポジトリの中のフォルダーを渡しても、開ける", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "rsv-main-sub-"));
+    buildChangeTreeRepo(join(dir, "sample"));
+    const server = startServer({
+      PORT: "18995",
+      BIND_HOST: "127.0.0.1",
+      TARGET_REPO: join(dir, "sample", "src"),
+    });
+    try {
+      await new Promise((resolve) => server.once("listening", resolve));
+      const res = await fetch("http://127.0.0.1:18995/api/worktrees");
+      expect(await res.json()).toMatchObject({ problem: null, current: { name: "sample" } });
     } finally {
       await new Promise((resolve) => server.close(resolve));
       rmSync(dir, { recursive: true, force: true });

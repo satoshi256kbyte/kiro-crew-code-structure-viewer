@@ -8,6 +8,7 @@ import { loadFileDiff } from "../../src/core/file-diff-service";
 import { loadClassDiagram } from "../../src/core/class-diagram-service";
 import { createClassParser } from "../../src/adapters/class-parser";
 import { buildChangeTreeRepo, git } from "../fixtures/change-tree";
+import { buildWorktreeFixture } from "../fixtures/worktrees";
 
 let root: string;
 let repo: string;
@@ -395,5 +396,25 @@ describe("クラス図を、実際のリポジトリから組み立てる", () =
     expect(r).toMatchObject({ ok: true, value: { notes: { truncated: true } } });
     if (r.ok) expect(r.value.classes.some((c) => c.baseCoupling !== null)).toBe(true);
     expect(elapsed).toBeLessThan(3000);
+  });
+});
+
+describe("作業ツリーでも、読み取りのコマンドが動く", () => {
+  it("編集中のブランチは、その作業ツリーの HEAD。切り離しは null。差分は、元のリポジトリと同じ", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "rsv-git-wt-"));
+    try {
+      const fx = buildWorktreeFixture(join(dir, "w"));
+      const docs = createGitPort(fx.docs);
+      expect(await docs.currentBranch()).toBe("feature/docs");
+      expect(await createGitPort(fx.main).currentBranch()).toBe("feature/tree");
+      expect(await createGitPort(fx.detached).currentBranch()).toBeNull();
+      expect(await docs.listBranches()).toEqual(await createGitPort(fx.main).listBranches());
+      expect(await docs.diff("main", "feature/docs")).toEqual(
+        await createGitPort(fx.main).diff("main", "feature/docs"),
+      );
+      expect(await docs.readBranchFile("feature/docs", "docs/guide.md")).not.toBeNull();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
