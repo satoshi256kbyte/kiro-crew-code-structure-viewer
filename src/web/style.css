@@ -217,3 +217,167 @@ button.name {
   fill: none;
   stroke: #57606a;
 }
+.badge {
+  display: inline-block;
+  box-sizing: border-box;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  padding: 0 0.5rem;
+  font-size: 0.8rem;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+.row {
+  align-items: center;
+}
+button.metric-badge {
+  font-family: inherit;
+  font-size: 0.8rem;
+  background: #ffffff;
+  cursor: help;
+}
+button.metric-badge[data-tone="green"],
+.cell-value[data-tone="green"],
+.coupling[data-tone="green"] text {
+  color: #1a7f37;
+  fill: #1a7f37;
+}
+button.metric-badge[data-tone="yellow"],
+.cell-value[data-tone="yellow"],
+.coupling[data-tone="yellow"] text {
+  color: #9a6700;
+  fill: #9a6700;
+}
+button.metric-badge[data-tone="red"],
+.cell-value[data-tone="red"],
+.coupling[data-tone="red"] text {
+  color: #cf222e;
+  fill: #cf222e;
+}
+button.metric-badge[data-tone="gray"],
+.cell-value[data-tone="gray"] {
+  color: #656d76;
+}
+.tip-host {
+  position: relative;
+  display: inline-block;
+}
+.metrics {
+  margin-top: 1rem;
+  border-top: 1px solid #d0d7de;
+}
+.metrics h2,
+.guidance h3,
+.guidance h4 {
+  font-size: 1rem;
+}
+.guidance h3 {
+  margin: 0.5rem 0 0.25rem;
+}
+.guidance h4 {
+  margin: 0.25rem 0;
+  font-size: 0.9rem;
+}
+.metric-table {
+  border-collapse: collapse;
+}
+.metric-table th,
+.metric-table td {
+  padding: 0.2rem 0.75rem;
+  text-align: left;
+  border-bottom: 1px solid #eaeef2;
+}
+.metric-table .file-name {
+  font-family: ui-monospace, monospace;
+}
+button.metric-help {
+  all: unset;
+  cursor: help;
+  font-weight: 600;
+}
+.metric-name {
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+}
+.guidance {
+  border: 1px solid #d0d7de;
+  border-radius: 6px;
+  padding: 0.5rem 0.75rem;
+  margin: 0.5rem 0;
+}
+.guidance-summary {
+  font-weight: 600;
+  margin: 0;
+}
+.candidate {
+  margin: 0.25rem 0;
+  list-style: none;
+}
+.guidance ul {
+  padding-left: 0.5rem;
+  margin: 0;
+}
+.tool-name {
+  font-weight: 600;
+  margin-right: 0.5rem;
+}
+.recommended {
+  display: inline-block;
+  border: 1px solid #1a7f37;
+  color: #1a7f37;
+  border-radius: 999px;
+  padding: 0 0.5rem;
+  font-size: 0.8rem;
+}
+.command {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  margin: 0.15rem 0 0.15rem 0.5rem;
+}
+.command-label {
+  min-width: 9rem;
+  color: #656d76;
+  font-size: 0.85rem;
+}
+.command code {
+  background: #f6f8fa;
+  border-radius: 4px;
+  padding: 0.1rem 0.4rem;
+  user-select: all;
+}
+.hidden-metrics li {
+  list-style: none;
+}
+.hidden-metrics button {
+  margin-left: 0.5rem;
+}
+.diagram-scroll {
+  position: relative;
+}
+.coupling {
+  cursor: help;
+  outline: none;
+}
+.coupling .coupling-frame {
+  fill: #ffffff;
+  stroke: currentColor;
+}
+.coupling[data-tone="green"] .coupling-frame {
+  stroke: #1a7f37;
+}
+.coupling[data-tone="yellow"] .coupling-frame {
+  stroke: #9a6700;
+}
+.coupling[data-tone="red"] .coupling-frame {
+  stroke: #cf222e;
+}
+.coupling text {
+  font-size: 10px;
+}
+.coupling:focus-visible .coupling-frame {
+  stroke-width: 2.5;
+}
+.coupling-tip {
+  pointer-events: none;
+}

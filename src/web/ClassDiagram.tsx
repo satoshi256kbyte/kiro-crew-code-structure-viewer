@@ -1,16 +1,10 @@
 // クラス図の画面。文字は、Preact が文字として入れる(HTML として解釈させない。constitution II)。
-import { useEffect, useState } from "preact/hooks";
+import { useState } from "preact/hooks";
 import type { ClassDiagramResponse } from "../core/class-diagram-service";
+import { judge } from "../core/metrics";
 import { BOX_WIDTH, layoutDiagram } from "./class-diagram-layout";
-
-type State =
-  | { kind: "loading" }
-  | { kind: "error"; message: string }
-  | { kind: "ready"; data: ClassDiagramResponse };
-
-const ERROR_MESSAGE: Record<string, string> = {
-  "unknown-branch": "そのブランチは、手元にありません",
-};
+import { METRIC_EXPLAIN } from "./metric-text";
+import type { ApiState } from "./use-api";
 
 /** 「図の見方」の項目と、説明の文(docs/機能-クラス図.md の決まり)。 */
 const LEGEND = [
@@ -43,17 +37,6 @@ const MARKS = {
   modified: ["~", "更新したメソッド"],
   deleted: ["-", "削除したメソッド"],
 } as const;
-
-async function load(branch: string): Promise<State> {
-  try {
-    const res = await fetch(`/api/class-diagram?ref=${encodeURIComponent(branch)}`);
-    if (res.ok) return { kind: "ready", data: (await res.json()) as ClassDiagramResponse };
-    const body = (await res.json()) as { error?: string };
-    return { kind: "error", message: ERROR_MESSAGE[body.error ?? ""] ?? "読み込めませんでした" };
-  } catch {
-    return { kind: "error", message: "読み込めませんでした" };
-  }
-}
 
 function Legend() {
   const [active, setActive] = useState<string | null>(null);
@@ -95,8 +78,21 @@ function Legend() {
 function Diagram({ data }: { data: ClassDiagramResponse }) {
   const layout = layoutDiagram(data.classes, data.relations);
   const placed = new Map(layout.boxes.map((b) => [b.id, b]));
+  // 結合度の説明は、箱の上に HTML で出す(SVG の中には、説明の枠を置けない)
+  const [tip, setTip] = useState<string | null>(null);
+  const tipBox = tip === null ? undefined : placed.get(tip);
   return (
     <div class="diagram-scroll">
+      {tipBox !== undefined && (
+        <span
+          class="tooltip coupling-tip"
+          role="tooltip"
+          id="cd-tip-coupling"
+          style={{ left: `${String(tipBox.x + 10)}px`, top: `${String(tipBox.y + 32)}px` }}
+        >
+          {METRIC_EXPLAIN.coupling}
+        </span>
+      )}
       <svg
         role="img"
         aria-label="クラスの図"
@@ -156,6 +152,33 @@ function Diagram({ data }: { data: ClassDiagramResponse }) {
             >
               <title>{`${c.name}(${c.path})`}</title>
               <rect class={`frame ${c.status}`} width={BOX_WIDTH} height={p.height} rx="4" />
+              {c.coupling !== null && (
+                <g
+                  class="coupling"
+                  data-tone={judge("coupling", c.coupling, null)}
+                  role="button"
+                  tabindex={0}
+                  aria-label={`結合度 ${String(c.coupling)}`}
+                  aria-describedby={tip === c.id ? "cd-tip-coupling" : undefined}
+                  onMouseEnter={() => {
+                    setTip(c.id);
+                  }}
+                  onMouseLeave={() => {
+                    setTip(null);
+                  }}
+                  onFocus={() => {
+                    setTip(c.id);
+                  }}
+                  onBlur={() => {
+                    setTip(null);
+                  }}
+                >
+                  <rect class="coupling-frame" x="4" y="3" width="50" height="17" rx="8.5" />
+                  <text x="29" y="15" text-anchor="middle">
+                    {`結合度 ${String(c.coupling)}`}
+                  </text>
+                </g>
+              )}
               {c.kind === "interface" && (
                 <text class="kind" x={BOX_WIDTH / 2} y="15">
                   インターフェース
@@ -224,20 +247,7 @@ function Body({ data }: { data: ClassDiagramResponse }) {
   );
 }
 
-export function ClassDiagramView({ branch }: { branch: string }) {
-  const [state, setState] = useState<State>({ kind: "loading" });
-
-  useEffect(() => {
-    let current = true;
-    setState({ kind: "loading" });
-    void load(branch).then((next) => {
-      if (current) setState(next);
-    });
-    return () => {
-      current = false;
-    };
-  }, [branch]);
-
+export function ClassDiagramView({ state }: { state: ApiState<ClassDiagramResponse> }) {
   return (
     <section class="class-diagram" aria-label="クラス図">
       <h2>クラス図</h2>
