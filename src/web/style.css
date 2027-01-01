@@ -381,3 +381,134 @@ button.metric-help {
 .coupling-tip {
   pointer-events: none;
 }
+
+/* 注意キーワード: バッジの色は、増減で決める(増えたら赤、減ったら緑、同じなら灰色) */
+button.keyword-badge {
+  font-family: inherit;
+  font-size: 0.8rem;
+  background: #ffffff;
+  cursor: help;
+}
+button.keyword-badge[data-tone="red"] {
+  color: #cf222e;
+}
+button.keyword-badge[data-tone="green"] {
+  color: #1a7f37;
+}
+button.keyword-badge[data-tone="gray"] {
+  color: #656d76;
+}
+.keyword-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+.keyword-category {
+  font-size: 0.75rem;
+  color: #656d76;
+}
+button.keyword-more {
+  font: inherit;
+  font-size: 0.8rem;
+  color: #0969da;
+  background: none;
+  border: 0;
+  padding: 0 0.25rem;
+  cursor: pointer;
+  text-decoration: underline;
+}
+.keywords .keyword-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.75rem;
+  align-items: center;
+}
+.keyword-note {
+  font-size: 0.85rem;
+  color: #656d76;
+}
+
+/* 注意キーワードの設定(順、足す、外す、初期に戻す) */
+.keyword-tools {
+  margin-top: 0.75rem;
+}
+.keyword-tool-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.keyword-panel {
+  margin-top: 0.75rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid #d0d7de;
+  border-radius: 6px;
+}
+.keyword-help {
+  font-size: 0.85rem;
+  color: #1f2328;
+  margin: 0.25rem 0 0.5rem;
+}
+.keyword-order {
+  margin: 0;
+  padding-left: 0;
+  list-style: none;
+}
+.keyword-order li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.15rem 0;
+}
+.keyword-order .order-no {
+  min-width: 1.5rem;
+  text-align: right;
+  color: #656d76;
+}
+.keyword-order .order-label {
+  min-width: 11rem;
+}
+.keyword-fields {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.35rem 0.75rem;
+  align-items: center;
+  max-width: 34rem;
+}
+.keyword-error {
+  color: #cf222e;
+  font-size: 0.9rem;
+  margin: 0.5rem 0;
+}
+.keyword-catalog section {
+  margin-top: 0.5rem;
+}
+.keyword-catalog h4 {
+  margin: 0.25rem 0;
+  font-size: 0.9rem;
+}
+.keyword-catalog ul {
+  margin: 0;
+  padding-left: 0;
+  list-style: none;
+}
+.keyword-catalog li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.1rem 0;
+  font-size: 0.85rem;
+}
+.keyword-catalog li[data-off="true"] .kw-name {
+  text-decoration: line-through;
+  color: #656d76;
+}
+.kw-state {
+  font-size: 0.75rem;
+  color: #656d76;
+}
+.keyword-confirm {
+  margin-top: 0.75rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid #cf222e;
+  border-radius: 6px;
+}
