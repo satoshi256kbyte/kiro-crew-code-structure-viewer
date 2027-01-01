@@ -22,6 +22,7 @@ afterAll(() => {
 describe("createGitPort", () => {
   it("手元のブランチを、名前の順に返す", async () => {
     expect(await createGitPort(repo).listBranches()).toEqual([
+      "feature/classes",
       "feature/diff",
       "feature/docs",
       "feature/same",
