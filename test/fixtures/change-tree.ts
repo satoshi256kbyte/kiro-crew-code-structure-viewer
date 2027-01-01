@@ -10,9 +10,11 @@
 // feature/coupling: main の最初のコミットから。クラスの依存(結合度)を、増やす、減らす、そのまま、追加、削除、ファイルの移動をする(結合度の変化)
 // feature/metrics: main の最初のコミットから。基準にある指標のレポート(coverage.xml、coverage/lcov.info、radon.json)と、Python、TypeScript のファイルを変える(指標)。
 //   TypeScript の複雑度のレポートは、どのコミットにもない
+// feature/keywords、feature/nokeywords: 注意キーワード(中身は test/fixtures/keywords.ts)
 import { execFileSync } from "node:child_process";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { addKeywordBranches, putKeywordBaseFiles } from "./keywords.ts";
 
 export function git(dir: string, ...args: string[]): string {
   return execFileSync(
@@ -280,6 +282,7 @@ export function buildChangeTreeRepo(dir: string): void {
   );
   put(dir, "src/cp/gone.ts", usesDeps("Gone", 2));
   put(dir, "src/cp/old.ts", usesDeps("Moved", 1));
+  putKeywordBaseFiles(dir);
   git(dir, "add", "-A");
   git(dir, "commit", "-q", "-m", "base");
 
@@ -379,6 +382,8 @@ export function buildChangeTreeRepo(dir: string): void {
   put(dir, "radon.json", radon(12));
   git(dir, "add", "-A");
   git(dir, "commit", "-q", "-m", "metrics");
+
+  addKeywordBranches(dir, git);
 
   git(dir, "checkout", "-q", "-b", "feature/diff", "main");
   const changed = longLines();

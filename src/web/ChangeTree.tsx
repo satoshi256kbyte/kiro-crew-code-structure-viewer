@@ -8,6 +8,10 @@ import type { FileMetrics, MetricsResponse } from "../core/metrics-service";
 import { hiddenKey } from "../core/metric-preferences";
 import { ClassDiagramView } from "./ClassDiagram";
 import { FileDiffView } from "./FileDiff";
+import type { KeywordsResponse } from "../core/keywords-service";
+import type { KeywordCount } from "../core/keywords";
+import { KeywordBadges } from "./KeywordBadges";
+import { KeywordSummary } from "./KeywordSummary";
 import { MetricBadges, type UnavailableSet } from "./MetricBadges";
 import { MetricsPanel } from "./MetricsPanel";
 import { useApi } from "./use-api";
@@ -53,6 +57,8 @@ function Lines({ lines }: { lines: LineCounts | null }) {
 interface Badges {
   readonly files: ReadonlyMap<string, FileMetrics>;
   readonly unavailable: UnavailableSet;
+  /** ファイルごとの注意キーワード。 */
+  readonly keywords: ReadonlyMap<string, readonly KeywordCount[]>;
 }
 
 function Nodes({
@@ -70,6 +76,7 @@ function Nodes({
     <ul>
       {nodes.map((node) => {
         const file = node.kind === "file" ? badges.files.get(node.path) : undefined;
+        const keywords = node.kind === "file" ? badges.keywords.get(node.path) : undefined;
         return (
           <li key={node.path}>
             <div class={`row ${node.kind}`} data-path={node.path}>
@@ -92,6 +99,7 @@ function Nodes({
                 <span class={`status badge ${node.status}`}>{STATUS_LABEL[node.status]}</span>
               )}
               {file !== undefined && <MetricBadges file={file} unavailable={badges.unavailable} />}
+              {keywords !== undefined && <KeywordBadges keywords={keywords} />}
             </div>
             {node.kind === "dir" && (
               <Nodes nodes={node.children} openPath={openPath} onOpen={onOpen} badges={badges} />
@@ -223,6 +231,11 @@ function Changes({
 }) {
   const metrics = useApi<MetricsResponse>("/api/metrics", branch);
   const diagram = useApi<ClassDiagramResponse>("/api/class-diagram", branch);
+  const keywords = useApi<KeywordsResponse>("/api/keywords", branch);
+  const keywordMap: Badges["keywords"] =
+    keywords.kind === "ready"
+      ? new Map(keywords.data.files.map((f) => [f.path, f.keywords]))
+      : new Map();
   const badges: Badges =
     metrics.kind === "ready"
       ? {
@@ -230,13 +243,15 @@ function Changes({
           unavailable: new Set(
             metrics.data.unavailable.map((u) => hiddenKey(u.language, u.metric)),
           ),
+          keywords: keywordMap,
         }
-      : { files: new Map(), unavailable: new Set() };
+      : { files: new Map(), unavailable: new Set(), keywords: keywordMap };
   return (
     <>
       <div class="tree" aria-label="変更ツリー">
         <Nodes nodes={nodes} openPath={openPath} onOpen={onOpen} badges={badges} />
       </div>
+      <KeywordSummary state={keywords} />
       <MetricsPanel repo={data.repo} metrics={metrics} diagram={diagram} />
       <ClassDiagramView state={diagram} />
       {openPath !== null && (
