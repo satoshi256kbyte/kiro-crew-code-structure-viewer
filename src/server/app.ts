@@ -3,13 +3,16 @@ import { Hono } from "hono";
 import { loadChangeTree } from "../core/change-tree-service";
 import { loadClassDiagram } from "../core/class-diagram-service";
 import { loadFileDiff } from "../core/file-diff-service";
-import type { ClassParserPort, GitPort } from "../core/ports";
+import { loadMetrics } from "../core/metrics-service";
+import type { ClassParserPort, GitPort, WorkTreePort } from "../core/ports";
 
 export interface AppOptions {
   /** 対象のリポジトリを読む口。なければ、API は 503。 */
   readonly git?: GitPort;
   /** ファイルの文字から、クラスを読み取る口。なければ、クラス図の API は 503。 */
   readonly classParser?: ClassParserPort;
+  /** 作業中のフォルダーのファイル(指標のレポート)を読む口。なければ、指標の API は 503。 */
+  readonly workTree?: WorkTreePort;
   /** 画面に出す、対象の名前。 */
   readonly repoName?: string;
   /** 画面のファイルの場所。なければ、画面は配らない。 */
@@ -66,6 +69,19 @@ export function createApp(options: AppOptions = {}): Hono {
       return result.ok ? c.json(result.value) : c.json({ error: result.error }, 400);
     } catch {
       // git の出力や、理由の文は、ソースの中身を含みうるので、返さない(constitution II)
+      return c.json({ error: "git-failed" }, 500);
+    }
+  });
+
+  app.get("/api/metrics", async (c) => {
+    c.header("Cache-Control", "no-store");
+    const { git, workTree } = options;
+    if (git === undefined || workTree === undefined) return c.json({ error: "no-target" }, 503);
+    try {
+      const result = await loadMetrics(git, workTree, c.req.query("ref"));
+      return result.ok ? c.json(result.value) : c.json({ error: result.error }, 400);
+    } catch {
+      // git の出力や、レポートの中身は、ソースの中身を含みうるので、返さない(constitution II)
       return c.json({ error: "git-failed" }, 500);
     }
   });

@@ -55,3 +55,12 @@ export interface ClassParserPort {
   /** パスの言語の文法で、文字を読み取る。読み取れなければ null。 */
   parse(path: string, source: string): Promise<ParsedClass[] | null>;
 }
+
+/** 作業中のフォルダー(編集中のブランチの中身)のファイルを読む口。実装は src/adapters/work-tree.ts。読むだけで、書かない。 */
+export interface WorkTreePort {
+  /**
+   * リポジトリの直下からの相対パスのファイルの文字。ファイルがない、普通のファイルでない、大きすぎる、
+   * リポジトリの外を指すシンボリックリンク、読めないときは null。パスは、決まった一覧のものだけを渡す(src/core/metric-catalog.ts が守る)。
+   */
+  readWorkFile(path: string): Promise<string | null>;
+}

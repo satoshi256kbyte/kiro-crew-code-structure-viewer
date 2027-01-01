@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -36,6 +36,18 @@ describe("startServer", () => {
       });
       const diagram = await fetch("http://127.0.0.1:18998/api/class-diagram?ref=feature/classes");
       expect(await diagram.json()).toMatchObject({ branch: "feature/classes" });
+      // 編集中のブランチ(feature/tree)は、コミットしていない作業中のフォルダーのレポートも読む
+      writeFileSync(
+        join(dir, "sample", "coverage", "lcov.info"),
+        "SF:src/new.ts\nLF:4\nLH:3\nend_of_record\n",
+      );
+      const metrics = await fetch("http://127.0.0.1:18998/api/metrics");
+      const body = (await metrics.json()) as { files: { path: string; metrics: object }[] };
+      expect(body.files.find((f) => f.path === "src/new.ts")?.metrics).toMatchObject({
+        coverage: { head: 75, base: null },
+      });
+      const other = await fetch("http://127.0.0.1:18998/api/metrics?ref=feature/docs");
+      expect(await other.json()).toMatchObject({ branch: "feature/docs", files: [] });
     } finally {
       await new Promise((resolve) => server.close(resolve));
       rmSync(dir, { recursive: true, force: true });

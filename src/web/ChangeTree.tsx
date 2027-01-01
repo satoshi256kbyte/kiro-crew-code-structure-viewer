@@ -3,8 +3,14 @@ import { useEffect, useState } from "preact/hooks";
 import type { ChangeTreeResponse } from "../core/change-tree-service";
 import type { ChangeStatus, LineCounts, TreeNode } from "../core/change-tree";
 import type { DiffView } from "../core/file-diff";
+import type { ClassDiagramResponse } from "../core/class-diagram-service";
+import type { FileMetrics, MetricsResponse } from "../core/metrics-service";
+import { hiddenKey } from "../core/metric-preferences";
 import { ClassDiagramView } from "./ClassDiagram";
 import { FileDiffView } from "./FileDiff";
+import { MetricBadges, type UnavailableSet } from "./MetricBadges";
+import { MetricsPanel } from "./MetricsPanel";
+import { useApi } from "./use-api";
 
 type State =
   | { kind: "loading" }
@@ -43,44 +49,56 @@ function Lines({ lines }: { lines: LineCounts | null }) {
   );
 }
 
+/** ファイルごとの指標(ファイルの行に、バッジで出す)。読み込み中や失敗のときは、出さない。 */
+interface Badges {
+  readonly files: ReadonlyMap<string, FileMetrics>;
+  readonly unavailable: UnavailableSet;
+}
+
 function Nodes({
   nodes,
   openPath,
   onOpen,
+  badges,
 }: {
   nodes: readonly TreeNode[];
   openPath: string | null;
   onOpen: (path: string) => void;
+  badges: Badges;
 }) {
   return (
     <ul>
-      {nodes.map((node) => (
-        <li key={node.path}>
-          <div class={`row ${node.kind}`} data-path={node.path}>
-            {node.kind === "file" ? (
-              <button
-                type="button"
-                class="name"
-                aria-pressed={openPath === node.path}
-                onClick={() => {
-                  onOpen(node.path);
-                }}
-              >
-                {node.name}
-              </button>
-            ) : (
-              <span class="name">{node.name}</span>
+      {nodes.map((node) => {
+        const file = node.kind === "file" ? badges.files.get(node.path) : undefined;
+        return (
+          <li key={node.path}>
+            <div class={`row ${node.kind}`} data-path={node.path}>
+              {node.kind === "file" ? (
+                <button
+                  type="button"
+                  class="name"
+                  aria-pressed={openPath === node.path}
+                  onClick={() => {
+                    onOpen(node.path);
+                  }}
+                >
+                  {node.name}
+                </button>
+              ) : (
+                <span class="name">{node.name}</span>
+              )}
+              <Lines lines={node.lines} />
+              {node.kind === "file" && (
+                <span class={`status badge ${node.status}`}>{STATUS_LABEL[node.status]}</span>
+              )}
+              {file !== undefined && <MetricBadges file={file} unavailable={badges.unavailable} />}
+            </div>
+            {node.kind === "dir" && (
+              <Nodes nodes={node.children} openPath={openPath} onOpen={onOpen} badges={badges} />
             )}
-            {node.kind === "file" && (
-              <span class={`status ${node.status}`}>{STATUS_LABEL[node.status]}</span>
-            )}
-            <Lines lines={node.lines} />
-          </div>
-          {node.kind === "dir" && (
-            <Nodes nodes={node.children} openPath={openPath} onOpen={onOpen} />
-          )}
-        </li>
-      ))}
+          </li>
+        );
+      })}
     </ul>
   );
 }
@@ -170,14 +188,59 @@ function Ready({
             <span class="add">{`+${String(data.changes.totals.additions)}`}</span>
             <span class="del">{`-${String(data.changes.totals.deletions)}`}</span>
           </p>
-          <div class="tree" aria-label="変更ツリー">
-            <Nodes nodes={data.changes.nodes} openPath={openPath} onOpen={onOpen} />
-          </div>
-          <ClassDiagramView branch={data.branch} />
-          {openPath !== null && (
-            <FileDiffView branch={data.branch} path={openPath} view={view} onView={onView} />
-          )}
+          <Changes
+            data={data}
+            nodes={data.changes.nodes}
+            branch={data.branch}
+            openPath={openPath}
+            view={view}
+            onOpen={onOpen}
+            onView={onView}
+          />
         </>
+      )}
+    </>
+  );
+}
+
+/** 変更があるときの、ツリー、指標、クラス図、差分。指標とクラス図は、ブランチごとに 1 度だけ読む。 */
+function Changes({
+  data,
+  nodes,
+  branch,
+  openPath,
+  view,
+  onOpen,
+  onView,
+}: {
+  data: ChangeTreeResponse;
+  nodes: readonly TreeNode[];
+  branch: string;
+  openPath: string | null;
+  view: DiffView;
+  onOpen: (path: string) => void;
+  onView: (view: DiffView) => void;
+}) {
+  const metrics = useApi<MetricsResponse>("/api/metrics", branch);
+  const diagram = useApi<ClassDiagramResponse>("/api/class-diagram", branch);
+  const badges: Badges =
+    metrics.kind === "ready"
+      ? {
+          files: new Map(metrics.data.files.map((f) => [f.path, f])),
+          unavailable: new Set(
+            metrics.data.unavailable.map((u) => hiddenKey(u.language, u.metric)),
+          ),
+        }
+      : { files: new Map(), unavailable: new Set() };
+  return (
+    <>
+      <div class="tree" aria-label="変更ツリー">
+        <Nodes nodes={nodes} openPath={openPath} onOpen={onOpen} badges={badges} />
+      </div>
+      <MetricsPanel repo={data.repo} metrics={metrics} diagram={diagram} />
+      <ClassDiagramView state={diagram} />
+      {openPath !== null && (
+        <FileDiffView branch={branch} path={openPath} view={view} onView={onView} />
       )}
     </>
   );

@@ -1,0 +1,78 @@
+// 指標の定義と、目安、色の決め方。ここには、ファイルの読み書きも、画面の文字もない。
+// 指標を足すときは、`MetricId` と `METRICS` に 1 行ずつ足す(docs/機能-指標.md、specs/005-metrics-core/plan.md)。
+
+export const METRIC_IDS = ["coverage", "complexity", "coupling"] as const;
+export type MetricId = (typeof METRIC_IDS)[number];
+
+/** ファイルごとに、レポートから読む指標。結合度は、クラスごとにクラス図から数えるので、ここに入らない。 */
+export const FILE_METRICS = ["coverage", "complexity"] as const satisfies readonly MetricId[];
+export type FileMetricId = (typeof FILE_METRICS)[number];
+
+/** 指標を出す言語。 */
+export const LANGUAGES = ["python", "typescript"] as const;
+export type Language = (typeof LANGUAGES)[number];
+
+export type Level = "good" | "caution" | "bad";
+export type Tone = "green" | "yellow" | "red" | "gray";
+
+export interface MetricDefinition {
+  /** 高いほど良いとき true。 */
+  readonly higherIsBetter: boolean;
+  /** 「良い」の境の値(この値を含む)。 */
+  readonly good: number;
+  /** 「注意」の境の値(この値を含む)。これを超えて悪い方は「悪い」。 */
+  readonly caution: number;
+  /** 差を比べるときの、小数の桁数。 */
+  readonly decimals: number;
+}
+
+/** 一般的な目安。プロジェクトによって、適した値は違う。 */
+export const METRICS: Readonly<Record<MetricId, MetricDefinition>> = {
+  coverage: { higherIsBetter: true, good: 80, caution: 60, decimals: 1 },
+  complexity: { higherIsBetter: false, good: 10, caution: 20, decimals: 0 },
+  coupling: { higherIsBetter: false, good: 5, caution: 9, decimals: 0 },
+};
+
+/** 数字を、目安に当てはめる。 */
+export function levelOf(id: MetricId, value: number): Level {
+  const def = METRICS[id];
+  if (def.higherIsBetter) {
+    if (value >= def.good) return "good";
+    return value >= def.caution ? "caution" : "bad";
+  }
+  if (value <= def.good) return "good";
+  return value <= def.caution ? "caution" : "bad";
+}
+
+/** 選んだブランチと基準の差。指標の桁で丸める(向きを入れ替えても、大きさは同じ)。どちらかがなければ null。 */
+export function diffOf(id: MetricId, head: number | null, base: number | null): number | null {
+  if (head === null || base === null) return null;
+  const scale = 10 ** METRICS[id].decimals;
+  const diff = head - base;
+  return (Math.sign(diff) * Math.round(Math.abs(diff) * scale)) / scale;
+}
+
+const LEVEL_TONE: Record<Level, Tone> = { good: "green", caution: "yellow", bad: "red" };
+
+/**
+ * バッジの色。基準があり、差があるときは、向きに沿った変化(悪化は赤、改善は緑)。
+ * 同じか基準が不明なときは、目安。数字がないときは灰色。
+ */
+export function judge(id: MetricId, head: number | null, base: number | null): Tone {
+  if (head === null) return "gray";
+  const diff = diffOf(id, head, base);
+  if (diff !== null && diff !== 0) {
+    return diff > 0 === METRICS[id].higherIsBetter ? "green" : "red";
+  }
+  return LEVEL_TONE[levelOf(id, head)];
+}
+
+/** 数字の文字。カバレッジは % を付ける。 */
+export const formatValue = (id: MetricId, value: number): string =>
+  id === "coverage" ? `${String(value)}%` : String(value);
+
+/** 差の文字。正は `+`、負は `-`、0 は `±`。カバレッジは、ポイント(pt)を付ける。 */
+export function formatDiff(id: MetricId, diff: number): string {
+  const sign = diff > 0 ? "+" : diff < 0 ? "-" : "±";
+  return `${sign}${String(Math.abs(diff))}${id === "coverage" ? "pt" : ""}`;
+}

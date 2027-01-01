@@ -35,6 +35,8 @@ export interface DiagramClass {
   readonly status: ClassState;
   readonly methods: readonly DiagramMethod[];
   readonly moreMethods: number;
+  /** 結合度。そのクラスから出る線(継承と利用)の、重ならない相手の数。変更のないファイルから足したクラスは null。 */
+  readonly coupling: number | null;
 }
 
 export interface Relation {
@@ -179,9 +181,14 @@ export function buildDiagram(entries: readonly Entry[]): {
 
   const relations: Relation[] = [];
   const paired = new Set<string>();
+  // 結合度は、200 を超えて省くクラスへの線も数える(省いても、依存は消えない)
+  const partners = new Map<Entry, Set<Entry>>();
   const add = (kind: Relation["kind"], from: Entry, name: string): void => {
     const target = resolve(byName, from, name);
     if (target === null || target === from) return;
+    const known = partners.get(from);
+    if (known === undefined) partners.set(from, new Set([target]));
+    else known.add(target);
     const a = idOf.get(from) ?? "";
     const b = idOf.get(target) ?? "";
     if (paired.has(`${a}\0${b}`)) return;
@@ -208,6 +215,7 @@ export function buildDiagram(entries: readonly Entry[]): {
         status: e.state,
         methods: methods.slice(0, MAX_METHODS),
         moreMethods: Math.max(0, methods.length - MAX_METHODS),
+        coupling: e.external ? null : (partners.get(e)?.size ?? 0),
       };
     }),
     relations: relations.filter((r) => keptIds.has(r.from) && keptIds.has(r.to)),

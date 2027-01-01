@@ -113,3 +113,15 @@ test.prop([entries])(
     }
   },
 );
+
+test.prop([entries])(
+  "結合度は、図の線の、出る側の、重ならない相手の数と同じ(省かないとき)。外部は null",
+  (list) => {
+    const out = buildDiagram(list);
+    for (const c of out.classes) {
+      const targets = new Set(out.relations.filter((r) => r.from === c.id).map((r) => r.to));
+      const external = list[out.classes.indexOf(c)]?.external === true;
+      expect(c.coupling).toBe(external ? null : targets.size);
+    }
+  },
+);
