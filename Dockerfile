@@ -21,6 +21,8 @@ ENV NODE_ENV=production \
     PORT=8080 \
     BIND_HOST=0.0.0.0
 WORKDIR /app
+# 束に入れない依存(tree-sitter の解析の本体と、言語の文法の wasm)は、本番の node_modules から読む
+COPY --from=build --chown=node:node /app/node_modules ./node_modules
 COPY --from=build --chown=node:node /app/dist/server.mjs ./dist/server.mjs
 COPY --from=build --chown=node:node /app/dist/web ./dist/web
 USER 1000:1000
