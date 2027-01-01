@@ -138,7 +138,7 @@ test("指標の残り/ファイルの表", async ({ page }) => {
   const fresh = t.locator('tr[data-file="lib/fresh.py"]');
   await expect(fresh.locator("td").nth(4)).toHaveText("8% (基準: 不明)");
   await expect(fresh.locator("td").nth(6)).toHaveText("2 (基準 0、+2)");
-  await expect(t.locator("tbody tr")).toHaveCount(6);
+  await expect(t.locator("tbody tr")).toHaveCount(7);
 });
 
 test("指標の残り/取れない指標の案内", async ({ page, context }) => {
@@ -232,4 +232,27 @@ test("指標の残り/ファイルの並びを保つ", async ({ page }) => {
     );
   }
   expect(parseFloat(await radius(badge(page, "lib/rest.py", "todo")))).toBeGreaterThan(8);
+});
+
+test("指標の残り/削除したファイルのTODO", async ({ page }) => {
+  await open(page);
+  // TODO を含んでいたファイルの行に、「TODO ▼3」が緑で出る。ほかの指標のバッジは出ない
+  await expect(badge(page, "lib/gone_todo.py", "todo")).toHaveText("TODO ▼3");
+  await expect(badge(page, "lib/gone_todo.py", "todo")).toHaveCSS("color", GREEN);
+  await expect(row(page, "lib/gone_todo.py").locator(".metric-badge")).toHaveCount(1);
+  // TODO を含まなかったファイルには、出ない
+  await expect(row(page, "lib/gone_clean.py").locator("button.name")).toBeVisible();
+  await expect(row(page, "lib/gone_clean.py").locator(".metric-badge")).toHaveCount(0);
+  // 説明は、ほかのバッジと同じ
+  await badge(page, "lib/gone_todo.py", "todo").hover();
+  await expect(page.getByRole("tooltip")).toContainText(
+    "やり残しの印(TODO、FIXME、HACK、XXX)の数です",
+  );
+  await page.mouse.move(0, 0);
+  // 表に、そのファイルの行がある。TODO の欄だけに、中身が出る
+  const gone = table(page).locator('tr[data-file="lib/gone_todo.py"]');
+  await expect(gone.locator("td").nth(6)).toHaveText("▼3 (基準 3)");
+  await expect(gone.locator("td").nth(6).locator("[data-tone]")).toHaveCSS("color", GREEN);
+  for (const n of [1, 2, 3, 4, 5]) await expect(gone.locator("td").nth(n)).toHaveText("");
+  await expect(table(page).locator('tr[data-file="lib/gone_clean.py"]')).toHaveCount(0);
 });

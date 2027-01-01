@@ -269,6 +269,7 @@ describe("GET /api/metrics", () => {
         {
           path: "a.py",
           language: "python",
+          status: "modified",
           metrics: {
             coverage: { head: 75, base: null },
             complexity: { head: null, base: null },

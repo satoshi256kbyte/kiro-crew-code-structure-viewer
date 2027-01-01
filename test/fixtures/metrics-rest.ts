@@ -12,6 +12,8 @@
 // | lib/plain.py | 4 / 4(出さない) | 0 / 0(出さない) | 0 / 0(出さない) |
 // | lib/fresh.py(追加) | 8 / 不明 | 1 / 不明 | 2 / 0 |
 // | src/rest.ts | 5.5 / 5.5 | 4 / 6 | 0 / 1 |
+// | lib/gone_todo.py(削除) | 出さない | 出さない | 0 / 3(▼3) |
+// | lib/gone_clean.py(削除) | 出さない | 出さない | 0 / 0(出さない) |
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
@@ -20,6 +22,8 @@ export const REST_BASE_FILES: Readonly<Record<string, string>> = {
   "lib/fixed.py": "# FIXME: keep\ny = 1\n",
   "lib/plain.py": "z = 1\n",
   "lib/worse.py": "v = 1\n",
+  "lib/gone_todo.py": "# TODO a\n# FIXME b\n# hack c\nq = 1\n",
+  "lib/gone_clean.py": "q = 2\n",
   "src/rest.ts": "// TODO: drop me\nexport const a = 1;\n",
 };
 
@@ -115,6 +119,7 @@ export function addRestBranches(dir: string, git: Git): void {
   git(dir, "checkout", "-q", "-b", "feature/metrics-rest", "main");
   for (const [path, content] of Object.entries(REST_HEAD_FILES)) put(dir, path, content);
   for (const [path, content] of Object.entries(HEAD_REPORTS)) put(dir, path, content);
+  git(dir, "rm", "-q", "lib/gone_todo.py", "lib/gone_clean.py");
   git(dir, "add", "-A");
   git(dir, "commit", "-q", "-m", "metrics-rest");
 

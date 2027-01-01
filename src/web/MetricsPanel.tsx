@@ -6,6 +6,7 @@ import {
   fileCouplings,
   judge,
   LANGUAGES,
+  removedMark,
   REPORT_METRICS,
   type FileMetricId,
   type Language,
@@ -205,6 +206,18 @@ function MetricCell({
   file: FileMetrics;
   unavailable: UnavailableSet;
 }) {
+  // 削除したファイルは、TODO の減り(▼N)だけを出す。ほかの欄は、空
+  if (file.status === "deleted") {
+    if (metric !== "todo") return <td />;
+    const base = file.metrics.todo.base ?? 0;
+    return (
+      <td>
+        <span class="cell-value" data-tone="green">
+          {`${removedMark(base)} (基準 ${String(base)})`}
+        </span>
+      </td>
+    );
+  }
   const r = read(metric, file.metrics[metric], unavailable.has(`${file.language}:${metric}`));
   return (
     <td>
@@ -245,7 +258,11 @@ function MetricTable({
             <td class="file-name">{file.path}</td>
             {TABLE_COLUMNS.map((metric) =>
               metric === "coupling" ? (
-                <CouplingCell key={metric} value={coupling?.get(file.path)} />
+                file.status === "deleted" ? (
+                  <td key={metric} />
+                ) : (
+                  <CouplingCell key={metric} value={coupling?.get(file.path)} />
+                )
               ) : (
                 <MetricCell key={metric} metric={metric} file={file} unavailable={unavailable} />
               ),

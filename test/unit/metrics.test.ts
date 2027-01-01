@@ -11,6 +11,7 @@ import {
   levelOf,
   METRIC_IDS,
   METRICS,
+  removedMark,
   REPORT_METRICS,
   shouldShowBadge,
 } from "../../src/core/metrics";
@@ -253,5 +254,12 @@ describe("shouldShowBadge(バッジを出す条件)", () => {
     expect(shouldShowBadge("duplication", null, 5)).toBe(false);
     expect(shouldShowBadge("lint", null, 5)).toBe(false);
     expect(shouldShowBadge("todo", null, 5)).toBe(false);
+  });
+});
+
+describe("removedMark(削除したファイルの TODO)", () => {
+  it("基準の数 N を、▼N にする", () => {
+    expect(removedMark(3)).toBe("▼3");
+    expect(removedMark(12)).toBe("▼12");
   });
 });

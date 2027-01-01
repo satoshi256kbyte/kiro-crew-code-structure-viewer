@@ -88,6 +88,9 @@ export function judge(id: MetricId, head: number | null, base: number | null): T
   return id === "todo" ? "gray" : LEVEL_TONE[levelOf(id, head)];
 }
 
+/** 削除したファイルの TODO の見せ方。基準の数 N を `▼N` にする(docs/機能-指標の残り.md の「削除したファイルの TODO」)。 */
+export const removedMark = (base: number): string => `▼${String(base)}`;
+
 /** 基準があり、差が 0 でないとき true(丸めた差で見る)。 */
 const changed = (id: MetricId, head: number, base: number | null): boolean => {
   const diff = diffOf(id, head, base);

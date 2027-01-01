@@ -1,4 +1,4 @@
-import { isSensitivePath } from "./change-tree";
+import { isSensitivePath, type ChangeStatus } from "./change-tree";
 import { readChanges, selectBranch } from "./change-tree-service";
 import { mapLimit } from "./map-limit";
 import { MAX_REPORT_CHARS, SOURCES, languageOfPath, type ReportSource } from "./metric-catalog";
@@ -25,6 +25,8 @@ export interface MetricValue {
 
 export interface FileMetrics {
   readonly path: string;
+  /** 変更の種類。削除は、TODO の基準が 1 以上のものだけが入る(TODO だけの例外)。 */
+  readonly status: ChangeStatus;
   readonly language: Language;
   readonly metrics: Readonly<Record<FileMetricId, MetricValue>>;
 }
@@ -75,7 +77,8 @@ export async function loadMetrics(
 
   const changes = await readChanges(git, base, branch);
   const targets = changes
-    .filter((c) => c.status !== "deleted" && c.additions !== null && !isSensitivePath(c.path))
+    // 削除したファイルは、TODO の減りを見せるためだけに、いったん入れる(あとで、基準の数が 1 以上のものだけ残す)
+    .filter((c) => c.additions !== null && !isSensitivePath(c.path))
     .flatMap((c) => {
       const language = languageOfPath(c.path);
       return language === null ? [] : [{ path: c.path, language, status: c.status }];
@@ -125,7 +128,9 @@ export async function loadMetrics(
     return null;
   };
 
-  const present = LANGUAGES.filter((l) => files.some((f) => f.language === l));
+  // 削除したファイルは、レポートを読まない(TODO 以外の指標は出さない)
+  const kept = files.filter((f) => f.status !== "deleted");
+  const present = LANGUAGES.filter((l) => kept.some((f) => f.language === l));
   // 読めたレポートの、ファイルごとの数字。レポートが読めなければ null
   const bound = new Map<
     string,
@@ -133,7 +138,7 @@ export async function loadMetrics(
   >();
   await Promise.all(
     SOURCES.filter((s) => present.includes(s.language)).map(async (source) => {
-      const paths = files.filter((f) => f.language === source.language).map((f) => f.path);
+      const paths = kept.filter((f) => f.language === source.language).map((f) => f.path);
       const [head, baseValues] = await Promise.all([
         firstReadable(source, headCandidates),
         firstReadable(source, async (path) => [await readBase(path)]),
@@ -152,12 +157,20 @@ export async function loadMetrics(
     ),
   );
   // TODO は、レポートでなく、基準と先頭の、コミット済みの文字から数える(追加したファイルの基準は、読まず 0)
+  // 削除したファイルの先頭は、読まず 0
   const todos = await mapLimit(files, TODO_CONCURRENCY, async (file): Promise<MetricValue> => {
     const [headText, baseText] = await Promise.all([
-      git.readBranchFile(branch, file.path),
+      file.status === "deleted" ? Promise.resolve("") : git.readBranchFile(branch, file.path),
       file.status === "added" ? Promise.resolve("") : git.readBaseFile(base, branch, file.path),
     ]);
     return { head: readTodoCount(headText), base: readTodoCount(baseText) };
+  });
+  // 削除したファイルは、基準の TODO が 1 以上のものだけ返す
+  const shown = files.flatMap((file, index) => {
+    const todo = todos[index] ?? { head: null, base: null };
+    return file.status === "deleted" && (todo.base === null || todo.base < 1)
+      ? []
+      : [{ file, todo }];
   });
 
   return {
@@ -165,9 +178,10 @@ export async function loadMetrics(
     value: {
       branch,
       base,
-      files: files.map(({ path, language, status }, index) => ({
+      files: shown.map(({ file: { path, language, status }, todo }) => ({
         path,
         language,
+        status,
         metrics: {
           ...(Object.fromEntries(
             REPORT_METRICS.map((metric) => {
@@ -176,6 +190,8 @@ export async function loadMetrics(
                 values === null || values === undefined
                   ? null
                   : (values.get(path) ?? (found?.zero === true ? 0 : null));
+              // 削除したファイルには、レポートの指標を出さない
+              if (status === "deleted") return [metric, { head: null, base: null }];
               // 追加したファイルは、基準にないので、基準の数字は不明(0 にしない)
               return [
                 metric,
@@ -183,7 +199,7 @@ export async function loadMetrics(
               ];
             }),
           ) as Record<ReportMetricId, MetricValue>),
-          todo: todos[index] ?? { head: null, base: null },
+          todo,
         },
       })),
       unavailable,

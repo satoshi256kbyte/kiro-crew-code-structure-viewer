@@ -77,6 +77,7 @@ describe("loadMetrics", () => {
       {
         path: "src/a.ts",
         language: "typescript",
+        status: "modified",
         metrics: {
           coverage: { head: 90, base: 50 },
           complexity: { head: null, base: null },
@@ -584,5 +585,88 @@ describe("TODO", () => {
     const { value } = await load({ changes, branch: texts, base: texts });
     expect(Date.now() - started).toBeLessThan(3000);
     expect(value.files.every((f) => f.metrics.todo.head === 100)).toBe(true);
+  });
+});
+
+describe("削除したファイルの TODO", () => {
+  it("基準の TODO が 1 以上の、削除したファイルだけ含める。head は 0、ほかの指標は null、status は deleted", async () => {
+    const { value } = await load({
+      changes: [
+        { status: "D", path: "lib/gone.py" },
+        { status: "D", path: "lib/clean.py" },
+        { status: "D", path: "src/gone.ts" },
+        { status: "M", path: "lib/kept.py" },
+      ],
+      branch: { "lib/kept.py": "# TODO\n" },
+      base: {
+        "lib/gone.py": "# TODO a\n# FIXME b\n",
+        "lib/clean.py": "x = 1\n",
+        "src/gone.ts": "// xxx\n",
+        "lib/kept.py": "",
+      },
+    });
+    expect(value.files.map((f) => [f.path, f.status])).toEqual([
+      ["lib/gone.py", "deleted"],
+      ["lib/kept.py", "modified"],
+      ["src/gone.ts", "deleted"],
+    ]);
+    const gone = value.files[0];
+    expect(gone?.metrics).toEqual({
+      coverage: { head: null, base: null },
+      complexity: { head: null, base: null },
+      duplication: { head: null, base: null },
+      lint: { head: null, base: null },
+      todo: { head: 0, base: 2 },
+    });
+    expect(gone?.language).toBe("python");
+  });
+  it("status は、追加と更新も返す", async () => {
+    const { value } = await load({
+      changes: [
+        { status: "A", path: "a.py" },
+        { status: "M", path: "b.py" },
+      ],
+    });
+    expect(value.files.map((f) => f.status)).toEqual(["added", "modified"]);
+  });
+  it("削除したファイルの、先頭は読まない。読めない(null)ものと、鍵のファイルは含めない", async () => {
+    const { value, reads } = await load({
+      changes: [
+        { status: "D", path: "lib/missing.py" },
+        { status: "D", path: "lib/id_rsa.py" },
+        { status: "D", path: "lib/bin.py" },
+        { status: "D", path: "lib/gone.py" },
+      ],
+      base: { "lib/bin.py": "TODO\0", "lib/id_rsa.py": "TODO", "lib/gone.py": "TODO" },
+    });
+    expect(value.files.map((f) => f.path)).toEqual(["lib/gone.py"]);
+    expect(reads.some((r) => r.startsWith("branch:") && r.endsWith(":lib/gone.py"))).toBe(false);
+  });
+  it("削除したファイルしかない言語は、unavailable に入れない", async () => {
+    const { value } = await load({
+      changes: [
+        { status: "D", path: "lib/gone.py" },
+        { status: "M", path: "src/b.ts" },
+      ],
+      base: { "lib/gone.py": "TODO" },
+    });
+    expect(new Set(value.unavailable.map((u) => u.language))).toEqual(new Set(["typescript"]));
+    expect(value.files.map((f) => f.path)).toEqual(["lib/gone.py", "src/b.ts"]);
+  });
+  it("削除したファイルがあるブランチで、レポートを読む言語の数字は、変わらない", async () => {
+    const { value } = await load({
+      changes: [
+        { status: "D", path: "lib/gone.py" },
+        { status: "M", path: "lib/a.py" },
+      ],
+      branch: { "ruff.json": ruff({ "lib/a.py": 1 }) },
+      base: { "lib/gone.py": "TODO" },
+    });
+    expect(value.files.find((f) => f.path === "lib/a.py")?.metrics.lint.head).toBe(1);
+    // 削除したファイルは、ruff の「行がなければ 0」にも当てはめない
+    expect(value.files.find((f) => f.path === "lib/gone.py")?.metrics.lint).toEqual({
+      head: null,
+      base: null,
+    });
   });
 });
