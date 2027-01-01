@@ -3,6 +3,7 @@ import { Hono } from "hono";
 import { loadChangeTree } from "../core/change-tree-service";
 import { loadClassDiagram } from "../core/class-diagram-service";
 import { loadFileDiff } from "../core/file-diff-service";
+import { loadKeywords } from "../core/keywords-service";
 import { loadMetrics } from "../core/metrics-service";
 import type { ClassParserPort, GitPort, WorkTreePort } from "../core/ports";
 
@@ -82,6 +83,19 @@ export function createApp(options: AppOptions = {}): Hono {
       return result.ok ? c.json(result.value) : c.json({ error: result.error }, 400);
     } catch {
       // git の出力や、レポートの中身は、ソースの中身を含みうるので、返さない(constitution II)
+      return c.json({ error: "git-failed" }, 500);
+    }
+  });
+
+  app.get("/api/keywords", async (c) => {
+    c.header("Cache-Control", "no-store");
+    const { git } = options;
+    if (git === undefined) return c.json({ error: "no-target" }, 503);
+    try {
+      const result = await loadKeywords(git, c.req.query("ref"));
+      return result.ok ? c.json(result.value) : c.json({ error: result.error }, 400);
+    } catch {
+      // git の出力や、ソースの中身は返さない(constitution II)
       return c.json({ error: "git-failed" }, 500);
     }
   });
