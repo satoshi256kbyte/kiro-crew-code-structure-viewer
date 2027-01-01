@@ -165,7 +165,7 @@ export async function loadMetrics(
     value: {
       branch,
       base,
-      files: files.map(({ path, language }, index) => ({
+      files: files.map(({ path, language, status }, index) => ({
         path,
         language,
         metrics: {
@@ -176,7 +176,11 @@ export async function loadMetrics(
                 values === null || values === undefined
                   ? null
                   : (values.get(path) ?? (found?.zero === true ? 0 : null));
-              return [metric, { head: pick(found?.head), base: pick(found?.base) }];
+              // 追加したファイルは、基準にないので、基準の数字は不明(0 にしない)
+              return [
+                metric,
+                { head: pick(found?.head), base: status === "added" ? null : pick(found?.base) },
+              ];
             }),
           ) as Record<ReportMetricId, MetricValue>),
           todo: todos[index] ?? { head: null, base: null },

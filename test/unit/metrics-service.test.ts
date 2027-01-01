@@ -461,6 +461,14 @@ describe("リント", () => {
       "src/c.ts": { head: null, base: null },
     });
   });
+  it("追加したファイルの基準は、ruff でも null(基準のレポートに行がなくても、0 にしない)", async () => {
+    const { value } = await load({
+      changes: [{ status: "A", path: "lib/new.py" }],
+      branch: { "ruff.json": ruff({ "lib/new.py": 2 }) },
+      base: { "ruff.json": ruff({ "lib/other.py": 1 }) },
+    });
+    expect(value.files[0]?.metrics.lint).toEqual({ head: 2, base: null });
+  });
   it("基準のレポートがなければ、基準は null(0 にしない)", async () => {
     const { value } = await load({
       changes: [{ status: "M", path: "lib/a.py" }],
