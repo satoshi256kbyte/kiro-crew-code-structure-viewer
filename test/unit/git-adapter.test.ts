@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -97,5 +97,28 @@ describe("createGitPort の失敗", () => {
     await expect(createGitPort(join(root, "not-exist")).listBranches()).rejects.toThrow(
       /^git for-each-ref failed$/,
     );
+  });
+});
+
+describe("大きな変更", () => {
+  it("1,000 ファイルの変更を、3 秒以内にツリーにする(SC-001)", async () => {
+    const big = join(root, "big");
+    buildChangeTreeRepo(big);
+    git(big, "checkout", "-q", "-b", "feature/big", "main");
+    for (let d = 0; d < 20; d++) {
+      mkdirSync(join(big, "bulk", `d${String(d)}`), { recursive: true });
+      for (let f = 0; f < 50; f++)
+        writeFileSync(join(big, "bulk", `d${String(d)}`, `f${String(f)}.txt`), "x\ny\n");
+    }
+    git(big, "add", "-A");
+    git(big, "commit", "-q", "-m", "bulk");
+    const started = performance.now();
+    const r = await loadChangeTree(createGitPort(big), "big", "feature/big");
+    const elapsed = performance.now() - started;
+    expect(r).toMatchObject({
+      ok: true,
+      value: { changes: { totals: { files: 1000, additions: 2000 } } },
+    });
+    expect(elapsed).toBeLessThan(3000);
   });
 });
