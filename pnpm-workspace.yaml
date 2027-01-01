@@ -1,0 +1,3 @@
+# インストール時のスクリプトを動かす依存は、必要なものだけにする(docs/セキュリティ.md「依存」)
+allowBuilds:
+  esbuild: true
