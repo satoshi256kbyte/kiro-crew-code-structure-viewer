@@ -5,6 +5,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createGitPort } from "../../src/adapters/git";
 import { loadChangeTree } from "../../src/core/change-tree-service";
 import { loadFileDiff } from "../../src/core/file-diff-service";
+import { loadClassDiagram } from "../../src/core/class-diagram-service";
+import { createClassParser } from "../../src/adapters/class-parser";
 import { buildChangeTreeRepo, git } from "../fixtures/change-tree";
 
 let root: string;
@@ -249,5 +251,57 @@ describe("クラス図のための、ファイルの読み取り", () => {
     await expect(createGitPort(repo).findClassFiles("nope", ["A"])).rejects.toThrow(
       /^git grep failed$/,
     );
+  });
+});
+
+describe("クラス図を、実際のリポジトリから組み立てる", () => {
+  it("feature/classes の、変更したクラスと、1 段の変更のないクラスと、関係を返す", async () => {
+    const r = await loadClassDiagram(createGitPort(repo), createClassParser(), "feature/classes");
+    if (!r.ok) throw new Error(r.error);
+    const v = r.value;
+    expect(v.classes.map((c) => [c.id, c.kind, c.status])).toEqual([
+      ["lib/animals.py#Animal", "class", "unchanged"],
+      ["lib/animals.py#Dog", "class", "modified"],
+      ["lib/animals.py#Puppy", "class", "added"],
+      ["lib/legacy.py#Legacy", "class", "deleted"],
+      ["src/order.ts#Payable", "interface", "added"],
+      ["src/order.ts#Order", "class", "added"],
+      ["src/order.ts#Invoice", "class", "added"],
+      ["src/symbols.ts#注文$項目", "class", "added"],
+      ["src/store.ts#Store", "interface", "unchanged"],
+    ]);
+    expect(v.classes.find((c) => c.name === "Dog")?.methods).toEqual(["bark", "fetch"]);
+    expect(v.relations).toEqual([
+      { kind: "inherits", from: "lib/animals.py#Dog", to: "lib/animals.py#Animal" },
+      { kind: "uses", from: "lib/animals.py#Dog", to: "lib/animals.py#Puppy" },
+      { kind: "inherits", from: "lib/animals.py#Puppy", to: "lib/animals.py#Dog" },
+      { kind: "inherits", from: "lib/legacy.py#Legacy", to: "lib/animals.py#Animal" },
+      { kind: "inherits", from: "src/order.ts#Order", to: "src/order.ts#Payable" },
+      { kind: "uses", from: "src/order.ts#Order", to: "src/store.ts#Store" },
+      { kind: "inherits", from: "src/order.ts#Invoice", to: "src/order.ts#Order" },
+    ]);
+    expect(v.notes).toEqual({ unsupportedFiles: 1, unreadableFiles: 0, truncated: false });
+    expect(JSON.stringify(v)).not.toContain("SECRET");
+  });
+  it("100 ファイルの変更を、3 秒以内に図にする(SC-001)", async () => {
+    const big = join(root, "big-classes");
+    buildChangeTreeRepo(big);
+    git(big, "checkout", "-q", "-b", "feature/many", "main");
+    mkdirSync(join(big, "many"));
+    for (let i = 0; i < 100; i += 1) {
+      const ext = i % 2 === 0 ? "py" : "ts";
+      const body =
+        ext === "py"
+          ? `class C${String(i)}(C${String(i + 1)}):\n    def m(self): return Store()\n`
+          : `export class C${String(i)} extends C${String(i + 1)} { m(): void {} }\n`;
+      writeFileSync(join(big, "many", `c${String(i)}.${ext}`), body.repeat(20));
+    }
+    git(big, "add", "-A");
+    git(big, "commit", "-q", "-m", "many");
+    const started = performance.now();
+    const r = await loadClassDiagram(createGitPort(big), createClassParser(), "feature/many");
+    const elapsed = performance.now() - started;
+    expect(r).toMatchObject({ ok: true, value: { notes: { truncated: true } } });
+    expect(elapsed).toBeLessThan(3000);
   });
 });

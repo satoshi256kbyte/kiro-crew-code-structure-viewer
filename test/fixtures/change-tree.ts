@@ -62,7 +62,12 @@ export function buildChangeTreeRepo(dir: string): void {
     "lib/legacy.py",
     "from lib.animals import Animal\n\n\nclass Legacy(Animal):\n    pass\n",
   );
-  put(dir, "src/store.ts", "export interface Store {\n  save(id: string): void;\n}\n");
+  put(
+    dir,
+    "src/store.ts",
+    'import type { Persist } from "./persist";\n\nexport interface Store extends Persist {\n  save(id: string): void;\n}\n',
+  );
+  put(dir, "src/persist.ts", "export interface Persist {\n  flush(): void;\n}\n");
   git(dir, "add", "-A");
   git(dir, "commit", "-q", "-m", "base");
 

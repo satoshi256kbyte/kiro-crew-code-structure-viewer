@@ -44,6 +44,6 @@ export interface ParsedClass {
 export interface ClassParserPort {
   /** パスの言語の名前。対応していなければ null。 */
   languageOf(path: string): string | null;
-  /** 読み取れなければ null。 */
-  parse(language: string, source: string): Promise<ParsedClass[] | null>;
+  /** パスの言語の文法で、文字を読み取る。読み取れなければ null。 */
+  parse(path: string, source: string): Promise<ParsedClass[] | null>;
 }

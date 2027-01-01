@@ -11,7 +11,7 @@ const src = (...list: ParsedClass[]): string => JSON.stringify(list);
 const fakeParser: ClassParserPort = {
   languageOf: (path) =>
     path.endsWith(".py") ? "python" : path.endsWith(".ts") ? "typescript" : null,
-  parse(_language, source) {
+  parse(_path, source) {
     return Promise.resolve(source === "BAD" ? null : (JSON.parse(source) as ParsedClass[]));
   },
 };

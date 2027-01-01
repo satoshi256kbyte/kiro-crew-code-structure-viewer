@@ -61,12 +61,12 @@ async function mapLimit<T, R>(
 /** ファイルの文字を読んで、クラスにする。ファイルがない、大きすぎる、読み取れないときは null。 */
 async function parseFile(
   parser: ClassParserPort,
-  language: string,
+  path: string,
   read: Promise<string | null>,
 ): Promise<ParsedClass[] | null> {
   const source = await read;
   if (source === null || source.length > MAX_SOURCE) return null;
-  return parser.parse(language, source);
+  return parser.parse(path, source);
 }
 
 type FileResult =
@@ -106,10 +106,10 @@ export async function loadClassDiagram(
     const [before, after] = await Promise.all([
       change.status === "added"
         ? null
-        : parseFile(parser, language, git.readBaseFile(base, branch, change.path)),
+        : parseFile(parser, change.path, git.readBaseFile(base, branch, change.path)),
       change.status === "deleted"
         ? null
-        : parseFile(parser, language, git.readBranchFile(branch, change.path)),
+        : parseFile(parser, change.path, git.readBranchFile(branch, change.path)),
     ]);
     const unreadableBefore = change.status !== "added" && before === null;
     const unreadableAfter = change.status !== "deleted" && after === null;
@@ -143,7 +143,7 @@ export async function loadClassDiagram(
       CONCURRENCY,
       async (path): Promise<Entry[]> => {
         const language = parser.languageOf(path) ?? "";
-        const parsed = await parseFile(parser, language, git.readBranchFile(branch, path));
+        const parsed = await parseFile(parser, path, git.readBranchFile(branch, path));
         return (parsed ?? [])
           .filter((c) => names.has(c.name))
           .map((c) => ({ path, language, parsed: c, state: "unchanged", external: true }));
