@@ -3,6 +3,7 @@ import { Hono } from "hono";
 import { loadChangeTree } from "../core/change-tree-service";
 import { loadClassDiagram } from "../core/class-diagram-service";
 import { loadFileDiff } from "../core/file-diff-service";
+import { LIMITS, validateSettings } from "../core/keyword-settings";
 import { loadKeywords } from "../core/keywords-service";
 import { loadMetrics } from "../core/metrics-service";
 import type { ClassParserPort, GitPort, WorkTreePort } from "../core/ports";
@@ -96,6 +97,35 @@ export function createApp(options: AppOptions = {}): Hono {
       return result.ok ? c.json(result.value) : c.json({ error: result.error }, 400);
     } catch {
       // git の出力や、ソースの中身は返さない(constitution II)
+      return c.json({ error: "git-failed" }, 500);
+    }
+  });
+
+  // 利用者が編集した一覧で数える。対象には書かず、読むだけ(本文が、URL に載せるには長くなりうるので、POST)
+  app.post("/api/keywords", async (c) => {
+    c.header("Cache-Control", "no-store");
+    const { git } = options;
+    if (git === undefined) return c.json({ error: "no-target" }, 503);
+    // JSON だけを受ける。別のサイトからの単純な送信(text/plain など)は、ここで止まる
+    const type = (c.req.header("content-type") ?? "").split(";")[0]?.trim().toLowerCase();
+    if (type !== "application/json") return c.json({ error: "unsupported-media-type" }, 415);
+    const declared = Number(c.req.header("content-length") ?? "0");
+    if (declared > LIMITS.bodyMax) return c.json({ error: "invalid-settings" }, 400);
+    const body = await c.req.text();
+    let input: unknown;
+    try {
+      if (body.length > LIMITS.bodyMax) throw new Error("too large");
+      input = JSON.parse(body);
+    } catch {
+      return c.json({ error: "invalid-settings" }, 400);
+    }
+    const checked = validateSettings(input);
+    // 入力の中身は、返さない(constitution II)
+    if (!checked.ok) return c.json({ error: "invalid-settings" }, 400);
+    try {
+      const result = await loadKeywords(git, c.req.query("ref"), checked.value);
+      return result.ok ? c.json(result.value) : c.json({ error: result.error }, 400);
+    } catch {
       return c.json({ error: "git-failed" }, 500);
     }
   });

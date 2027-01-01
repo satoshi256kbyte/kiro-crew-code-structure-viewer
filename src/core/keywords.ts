@@ -1,5 +1,5 @@
 // 注意キーワードを数える、増減と色を決める、上位を選ぶ。ファイルの読み書きも、画面の文字もない(docs/機能-注意キーワード.md)。
-import { ENTRIES, KEYWORD_CATEGORY, KEYWORD_RANK } from "./keyword-catalog";
+import { DEFAULT_CATALOG, countLowered, type Catalog } from "./keyword-settings";
 import type { Language } from "./metrics";
 
 /** ファイルの行に出す、上位の数。 */
@@ -18,38 +18,57 @@ export interface KeywordCount {
 
 export type ChangeTone = "red" | "green" | "gray";
 
-/** 言語の文字から、キーワードごとの、出てきた数を数える。0 のものは含めない。当たった文字そのものは、持たない。 */
-export function countKeywords(language: Language, text: string): Map<string, number> {
+/**
+ * 言語の文字から、キーワードごとの、出てきた数を数える。0 のものは含めない。当たった文字そのものは、持たない。
+ * 大文字と小文字は区別しない。`catalog` は、編集を反映した一覧(なければ、標準の一覧)。
+ */
+export function countKeywords(
+  language: Language,
+  text: string,
+  catalog: Catalog = DEFAULT_CATALOG,
+): Map<string, number> {
   const counts = new Map<string, number>();
-  for (const entry of ENTRIES) {
-    const pattern = entry.patterns[language];
-    if (pattern === undefined) continue;
-    const found = text.match(pattern)?.length ?? 0;
+  let lowered: string | null = null;
+  for (const entry of catalog.entries) {
+    const matcher = entry.matchers[language];
+    if (matcher === undefined) continue;
+    let found: number;
+    if (typeof matcher === "string") {
+      lowered ??= text.toLowerCase();
+      found = countLowered(lowered, matcher);
+    } else {
+      found = text.match(matcher)?.length ?? 0;
+    }
     if (found > 0) counts.set(entry.id, found);
   }
   return counts;
 }
 
-const rankOf = (keyword: string): number => KEYWORD_RANK.get(keyword) ?? Number.MAX_SAFE_INTEGER;
+const rankIn = (catalog: Catalog, keyword: string): number =>
+  catalog.rank.get(keyword) ?? Number.MAX_SAFE_INTEGER;
 
 /** 選んだブランチと基準の数を合わせる。どちらかが 1 以上のものだけ、危険度の順に返す。 */
 export function combineCounts(
   head: ReadonlyMap<string, number>,
   base: ReadonlyMap<string, number>,
+  catalog: Catalog = DEFAULT_CATALOG,
 ): KeywordCount[] {
   const names = new Set([...head.keys(), ...base.keys()]);
   return [...names]
-    .sort((a, b) => rankOf(a) - rankOf(b))
+    .sort((a, b) => rankIn(catalog, a) - rankIn(catalog, b))
     .map((keyword) => ({
       keyword,
-      category: KEYWORD_CATEGORY.get(keyword) ?? "",
+      category: catalog.categoryOf.get(keyword) ?? "",
       head: head.get(keyword) ?? 0,
       base: base.get(keyword) ?? 0,
     }));
 }
 
 /** ファイルごとの数を、名前ごとに合計する。危険度の順に返す。 */
-export function sumCounts(lists: readonly (readonly KeywordCount[])[]): KeywordCount[] {
+export function sumCounts(
+  lists: readonly (readonly KeywordCount[])[],
+  catalog: Catalog = DEFAULT_CATALOG,
+): KeywordCount[] {
   const totals = new Map<string, KeywordCount>();
   for (const item of lists.flat()) {
     const found = totals.get(item.keyword);
@@ -60,7 +79,9 @@ export function sumCounts(lists: readonly (readonly KeywordCount[])[]): KeywordC
         : { ...found, head: found.head + item.head, base: found.base + item.base },
     );
   }
-  return [...totals.values()].sort((a, b) => rankOf(a.keyword) - rankOf(b.keyword));
+  return [...totals.values()].sort(
+    (a, b) => rankIn(catalog, a.keyword) - rankIn(catalog, b.keyword),
+  );
 }
 
 /** 増えたら赤、減ったら緑、同じなら灰色(危険な書き方は、少ないほど良い)。 */

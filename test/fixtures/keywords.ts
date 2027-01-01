@@ -4,6 +4,7 @@
 // feature/keywords: subprocess が 1 つ増え、eval が増える(lib/runner.py)、eval が 1 つ減る(src/loader.ts)、同じ(lib/steady.py)、
 //   削除(lib/legacy_exec.py)、追加で、5 つのキーワードが当たる(lib/many.py)、対応しない言語(scripts/tool.go)、鍵のファイル(config/server.key)
 // feature/nokeywords: 当たりのないファイルだけを変える
+// feature/keywords-case: 大文字・小文字が混ざる(lib/mixed.py。基準は、小文字だけ)
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
@@ -13,6 +14,7 @@ export const KEYWORD_BASE_FILES: Readonly<Record<string, string>> = {
   "lib/steady.py": "import subprocess  # v1\n",
   "lib/legacy_exec.py": "eval(x)\neval(y)\n",
   "lib/clean.py": "x = 1\n",
+  "lib/mixed.py": "eval(a)\nselect a from t\n",
 };
 
 const KEYWORD_HEAD_FILES: Readonly<Record<string, string>> = {
@@ -62,4 +64,13 @@ export function addKeywordBranches(dir: string, git: Git): void {
   put(dir, "lib/clean.py", "x = 2\n");
   git(dir, "add", "-A");
   git(dir, "commit", "-q", "-m", "nokeywords");
+
+  git(dir, "checkout", "-q", "-b", "feature/keywords-case", "main");
+  put(
+    dir,
+    "lib/mixed.py",
+    "eval(a)\nEVAL(b)\nEval(c)\nselect a from t\nSELECT x FROM y\nPrint(1)\nprint(2)\n",
+  );
+  git(dir, "add", "-A");
+  git(dir, "commit", "-q", "-m", "keywords-case");
 }

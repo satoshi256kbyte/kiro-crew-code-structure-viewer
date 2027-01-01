@@ -1,5 +1,6 @@
 import { isSensitivePath } from "./change-tree";
 import { readChanges, selectBranch } from "./change-tree-service";
+import { EMPTY_SETTINGS, buildCatalog, type KeywordSettings } from "./keyword-settings";
 import { combineCounts, countKeywords, sumCounts, type KeywordCount } from "./keywords";
 import { mapLimit } from "./map-limit";
 import { languageOfPath } from "./metric-catalog";
@@ -40,7 +41,10 @@ type FileResult = { kind: "unreadable" } | { kind: "counted"; file: FileKeywords
 export async function loadKeywords(
   git: GitPort,
   requestedRef: string | undefined,
+  settings: KeywordSettings = EMPTY_SETTINGS,
 ): Promise<KeywordsResult> {
+  // 数える一覧は、編集を反映したものを 1 度だけ作り、基準と選んだブランチの、どちらにも使う
+  const catalog = buildCatalog(settings);
   const selected = await selectBranch(git, requestedRef);
   if (!selected.ok) return selected;
   const { base, branch } = selected;
@@ -76,8 +80,9 @@ export async function loadKeywords(
         return { kind: "unreadable" };
       }
       const keywords = combineCounts(
-        countKeywords(language, headText),
-        countKeywords(language, baseText),
+        countKeywords(language, headText, catalog),
+        countKeywords(language, baseText, catalog),
+        catalog,
       );
       return { kind: "counted", file: { path: change.path, language, keywords } };
     },
@@ -95,7 +100,10 @@ export async function loadKeywords(
       branch,
       base,
       files: counted,
-      summary: sumCounts(counted.map((f) => f.keywords)),
+      summary: sumCounts(
+        counted.map((f) => f.keywords),
+        catalog,
+      ),
       notes: { truncated: targets.length > MAX_FILES, unreadableFiles: unreadable },
     },
   };

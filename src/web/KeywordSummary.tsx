@@ -1,16 +1,26 @@
-// ブランチ全体の、注意キーワードのまとめ。文字は、Preact が文字として入れる(constitution II)。
+// ブランチ全体の、注意キーワードのまとめと、設定(順、足す、外す、初期に戻す)。文字は、Preact が文字として入れる(constitution II)。
 import type { KeywordsResponse } from "../core/keywords-service";
+import { sortByOrder } from "../core/keyword-order";
 import { SUMMARY_CAP } from "../core/keywords";
 import type { ApiState } from "./use-api";
 import { KeywordList } from "./KeywordBadges";
+import { KeywordOrderEditor } from "./KeywordOrderEditor";
 import { categoryLabel } from "./keyword-text";
+import type { KeywordPrefs } from "./use-keyword-prefs";
 
-export function KeywordSummary({ state }: { state: ApiState<KeywordsResponse> }) {
+export function KeywordSummary({
+  state,
+  prefs,
+}: {
+  state: ApiState<KeywordsResponse>;
+  prefs: KeywordPrefs;
+}) {
   if (state.kind === "loading") return null;
   if (state.kind === "error") {
     return <p role="alert">注意キーワードを読み込めませんでした</p>;
   }
-  const { summary, notes } = state.data;
+  const { notes } = state.data;
+  const summary = sortByOrder(state.data.summary, prefs.order);
   return (
     <section class="keywords" aria-label="注意キーワード">
       <h2>注意キーワード</h2>
@@ -21,6 +31,7 @@ export function KeywordSummary({ state }: { state: ApiState<KeywordsResponse> })
           <KeywordList
             items={summary}
             cap={SUMMARY_CAP}
+            order={prefs.order}
             category={(i) => categoryLabel(i.category)}
           />
         </div>
@@ -31,6 +42,7 @@ export function KeywordSummary({ state }: { state: ApiState<KeywordsResponse> })
       {notes.truncated && (
         <p class="keyword-note">変更が多いため、先頭の 300 ファイルだけを数えました</p>
       )}
+      <KeywordOrderEditor prefs={prefs} />
     </section>
   );
 }

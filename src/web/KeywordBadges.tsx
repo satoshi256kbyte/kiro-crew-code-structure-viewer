@@ -4,13 +4,13 @@ import { formatChange, pickTop, ROW_CAP, toneOf, type KeywordCount } from "../co
 import { HelpTip } from "./HelpTip";
 import { explainKeyword } from "./keyword-text";
 
-export function KeywordBadge({ item }: { item: KeywordCount }) {
+export function KeywordBadge({ item, order }: { item: KeywordCount; order: readonly string[] }) {
   return (
     <HelpTip
       className="badge keyword-badge"
       metric={item.keyword}
       tone={toneOf(item.head, item.base)}
-      text={explainKeyword(item.category)}
+      text={explainKeyword(item.category, order)}
     >
       {`${item.keyword} ${String(item.head)} ${formatChange(item.head, item.base)}`}
     </HelpTip>
@@ -21,10 +21,13 @@ export function KeywordBadge({ item }: { item: KeywordCount }) {
 export function KeywordList({
   items,
   cap,
+  order,
   category,
 }: {
   items: readonly KeywordCount[];
   cap: number;
+  /** 今の、分類の順(説明の位置に使う)。 */
+  order: readonly string[];
   /** 分類の名前を、バッジの前に出すときの、文字の取り方。 */
   category?: (item: KeywordCount) => string;
 }) {
@@ -36,7 +39,7 @@ export function KeywordList({
       {shown.map((item) => (
         <span key={item.keyword} class="keyword-item">
           {category !== undefined && <span class="keyword-category">{category(item)}</span>}
-          <KeywordBadge item={item} />
+          <KeywordBadge item={item} order={order} />
         </span>
       ))}
       {hidden > 0 && (
@@ -56,6 +59,12 @@ export function KeywordList({
 }
 
 /** ファイルの行の、注意キーワード(上位 3 つ)。 */
-export function KeywordBadges({ keywords }: { keywords: readonly KeywordCount[] }) {
-  return <KeywordList items={keywords} cap={ROW_CAP} />;
+export function KeywordBadges({
+  keywords,
+  order,
+}: {
+  keywords: readonly KeywordCount[];
+  order: readonly string[];
+}) {
+  return <KeywordList items={keywords} cap={ROW_CAP} order={order} />;
 }

@@ -10,6 +10,7 @@ import {
   toneOf,
   type KeywordCount,
 } from "../../src/core/keywords";
+import { buildCatalog } from "../../src/core/keyword-settings";
 
 const kc = (keyword: string, category: string, head: number, base: number): KeywordCount => ({
   keyword,
@@ -121,5 +122,56 @@ describe("pickTop", () => {
   it("上限は、行が 3、まとめが 5", () => {
     expect(ROW_CAP).toBe(3);
     expect(SUMMARY_CAP).toBe(5);
+  });
+});
+
+describe("大文字と小文字の区別、編集した一覧", () => {
+  const settings = {
+    disabled: ["eval"],
+    custom: [
+      {
+        keyword: "print",
+        category: "x:自分",
+        language: "python" as const,
+        text: "PRINT(",
+      },
+    ],
+  };
+  const catalog = buildCatalog(settings);
+  it("標準のキーワードは、大文字・小文字が混ざっても、同じに数える", () => {
+    const counts = countKeywords(
+      "python",
+      "Eval(a)\nEVAL(b)\neval(c)\nselect a from t\nSELECT b FROM u",
+    );
+    expect(counts.get("eval")).toBe(3);
+    expect(counts.get("SELECT")).toBe(2);
+  });
+  it("外したキーワードは、数えない。足したキーワードは、文字どおり、大文字・小文字を区別せずに数える", () => {
+    const counts = countKeywords("python", "eval(a)\nprint(1)\nPrint(2)\nprint (3)", catalog);
+    expect(counts.get("eval")).toBeUndefined();
+    expect(counts.get("print")).toBe(2);
+  });
+  it("足したキーワードは、言語が合うときだけ数える", () => {
+    expect(countKeywords("typescript", "print(1)", catalog).size).toBe(0);
+  });
+  it("combineCounts と sumCounts は、編集した一覧の順と分類を使う", () => {
+    const head = new Map([
+      ["print", 1],
+      ["subprocess", 2],
+    ]);
+    const combined = combineCounts(head, new Map([["print", 3]]), catalog);
+    expect(combined).toEqual([
+      { keyword: "subprocess", category: "os-command", head: 2, base: 0 },
+      { keyword: "print", category: "x:自分", head: 1, base: 3 },
+    ]);
+    expect(
+      sumCounts([combined, combined], catalog).map((c) => [c.keyword, c.head, c.base]),
+    ).toEqual([
+      ["subprocess", 4, 0],
+      ["print", 2, 6],
+    ]);
+  });
+  it("標準の一覧で数えるときは、足したキーワードを知らない", () => {
+    expect(countKeywords("python", "print(1)").size).toBe(0);
   });
 });

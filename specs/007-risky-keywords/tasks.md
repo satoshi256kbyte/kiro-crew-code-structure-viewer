@@ -36,20 +36,20 @@
 
 ## Phase 4b: 危険度の順を変える(追加)
 
-- [ ] T050 [P] 赤: `test/unit/keyword-order.test.ts`、`test/property/keyword-order.test.ts`
+- [x] T050 [P] 赤: `test/unit/keyword-order.test.ts`、`test/property/keyword-order.test.ts`
   (`readOrder`: 壊れた値、知らない分類、重なり、ない分類を足す。`serializeOrder`: 初期の順は null。`moveCategory`: 端、往復。`sortByOrder`: 分類の順、分類の中の順、知らない分類は最後)
-- [ ] T051 `src/core/keyword-order.ts` を実装し、緑にする
-- [ ] T055 [P] 赤: `test/unit/keyword-settings.test.ts`、`test/property/keyword-settings.test.ts`
+- [x] T051 `src/core/keyword-order.ts` を実装し、緑にする
+- [x] T055 [P] 赤: `test/unit/keyword-settings.test.ts`、`test/property/keyword-settings.test.ts`
   (`validateSettings`: 空、長さ、件数、制御文字、名前の重なり、探す文字の重なり、知らない標準の名前、知らない項目。
   `readSettings`: 壊れた値、合わない項目は捨てる。`buildCatalog`: 並び、外す、足す。
   `countLiteral`: 大文字・小文字、重ならない、正規表現の記号、`ı`、長い入力の速さ)
-- [ ] T056 `src/core/keyword-settings.ts`、`src/core/keywords.ts`(一覧を引数に)、`src/core/keywords-service.ts`(編集を受ける)、
+- [x] T056 `src/core/keyword-settings.ts`、`src/core/keywords.ts`(一覧を引数に)、`src/core/keywords-service.ts`(編集を受ける)、
   `src/core/keyword-catalog.ts`(`i` フラグ)を実装し、緑にする
-- [ ] T057 赤と緑: `test/unit/keywords-app.test.ts`(`POST /api/keywords`: 形、400、415、64 KB、`ref`)、`src/server/app.ts`
-- [ ] T052 赤: E2E `test/e2e-web/注意キーワード/keyword-order.spec.ts`、`keyword-settings.spec.ts`
+- [x] T057 赤と緑: `test/unit/keywords-app.test.ts`(`POST /api/keywords`: 形、400、415、64 KB、`ref`)、`src/server/app.ts`
+- [x] T052 赤: E2E `test/e2e-web/注意キーワード/keyword-order.spec.ts`、`keyword-settings.spec.ts`
   (順の 5 個と、編集の 8 個のシナリオ。名前は id と同じ)。`test/unit/keyword-text.test.ts`(説明の順位が、渡した順の位置)
-- [ ] T053 `src/web/`(`use-keyword-order.ts`、`KeywordOrderEditor.tsx`、`KeywordSummary.tsx`、`KeywordBadges.tsx`、`ChangeTree.tsx`、`keyword-text.ts`、`style.css`)を実装する
-- [ ] T054 E2E を、この機能の spec だけで動かし、緑にする
+- [x] T053 `src/web/`(`use-keyword-order.ts`、`KeywordOrderEditor.tsx`、`KeywordSummary.tsx`、`KeywordBadges.tsx`、`ChangeTree.tsx`、`keyword-text.ts`、`style.css`)を実装する
+- [x] T054 E2E を、この機能の spec だけで動かし、緑にする
 
 ## Phase 5: 仕上げ
 

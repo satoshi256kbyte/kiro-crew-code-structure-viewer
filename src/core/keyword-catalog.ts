@@ -1,5 +1,6 @@
 // 注意キーワードの一覧(データだけ)。並びが危険度の順で、順位は並びで決まる(docs/機能-注意キーワード.md)。
 // 当たる書き方の一覧は docs/API.md の「注意キーワードの一覧」と同じにする。
+// 探すときは、大文字と小文字を区別しない(正規表現には、下で `i` を付ける)。
 // 検査(check:read-only)は、正規表現のリテラルと、記号を含む名前には当たらない。名前は、git の書き込み系の語と、完全に同じにしない。
 // 正規表現は、入れ子の繰り返しを使わない。行をまたぐ書き方は、上限つき(`[^\n]{0,200}`)にする(ファイルは 1 MB まで読む)。
 import type { Language } from "./metrics";
@@ -30,7 +31,7 @@ export interface KeywordDefinition {
 }
 
 /** 分類の順、分類の中は危険度の順。 */
-export const ENTRIES: readonly KeywordDefinition[] = [
+const DEFINITIONS: readonly KeywordDefinition[] = [
   // 動的な実行
   {
     id: "eval",
@@ -276,10 +277,16 @@ export const ENTRIES: readonly KeywordDefinition[] = [
   },
 ];
 
+const ignoreCase = (re: RegExp): RegExp =>
+  re.flags.includes("i") ? re : new RegExp(re.source, `${re.flags}i`);
+
+/** 標準のキーワードの一覧。当たり方は、大文字と小文字を区別しない。 */
+export const ENTRIES: readonly KeywordDefinition[] = DEFINITIONS.map((e) => ({
+  ...e,
+  patterns: Object.fromEntries(
+    Object.entries(e.patterns).map(([language, re]) => [language, ignoreCase(re)]),
+  ),
+}));
+
 /** キーワードの名前から、危険度の順位(0 が最も危険)。 */
 export const KEYWORD_RANK: ReadonlyMap<string, number> = new Map(ENTRIES.map((e, i) => [e.id, i]));
-
-/** キーワードの名前から、分類。 */
-export const KEYWORD_CATEGORY: ReadonlyMap<string, CategoryId> = new Map(
-  ENTRIES.map((e) => [e.id, e.category]),
-);

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { GitPort } from "../../src/core/ports";
+import type { KeywordSettings } from "../../src/core/keyword-settings";
 import { loadKeywords, MAX_FILES, MAX_SOURCE } from "../../src/core/keywords-service";
 
 interface Setup {
@@ -37,9 +38,9 @@ function setup(s: Setup): { git: GitPort; reads: string[] } {
   return { git, reads };
 }
 
-const load = async (s: Setup, ref?: string) => {
+const load = async (s: Setup, ref?: string, settings?: KeywordSettings) => {
   const { git, reads } = setup(s);
-  const r = await loadKeywords(git, ref);
+  const r = await loadKeywords(git, ref, settings);
   if (!r.ok) throw new Error(r.error);
   return { value: r.value, reads };
 };
@@ -242,6 +243,83 @@ describe("loadKeywords", () => {
     expect(performance.now() - started).toBeLessThan(3000);
     expect(value.summary).toEqual([
       { keyword: "subprocess", category: "os-command", head: 100, base: 0 },
+    ]);
+  });
+});
+
+describe("loadKeywords: 編集した一覧と、大文字・小文字", () => {
+  const custom = (keyword: string, text: string, category = "os-command") => ({
+    keyword,
+    category,
+    language: "all" as const,
+    text,
+  });
+  it("外したキーワードは、基準も選んだブランチも、数えない", async () => {
+    const { value } = await load(
+      {
+        changes: [{ status: "M", path: "a.py" }],
+        branch: { "a.py": "eval(x)\nsubprocess.run(y)\n" },
+        base: { "a.py": "eval(x)\neval(z)\n" },
+      },
+      undefined,
+      { disabled: ["eval"], custom: [] },
+    );
+    expect(value.summary).toEqual([
+      { keyword: "subprocess", category: "os-command", head: 1, base: 0 },
+    ]);
+  });
+  it("足したキーワードは、基準も選んだブランチも、同じ一覧で数える。増減は、その差", async () => {
+    const { value } = await load(
+      {
+        changes: [{ status: "M", path: "a.py" }],
+        branch: { "a.py": "subprocess.run(x)\nSubprocess.Run(y)\n" },
+        base: { "a.py": "subprocess.run(x)\n" },
+      },
+      undefined,
+      { disabled: [], custom: [custom("run", "subprocess.run(")] },
+    );
+    expect(value.files[0]?.keywords).toEqual([
+      { keyword: "subprocess", category: "os-command", head: 2, base: 1 },
+      { keyword: "run", category: "os-command", head: 2, base: 1 },
+    ]);
+  });
+  it("自分の分類は、標準の分類のあとに並ぶ。応答の分類は、x: の名前のまま", async () => {
+    const { value } = await load(
+      {
+        changes: [{ status: "A", path: "a.ts" }],
+        branch: { "a.ts": "legacyApi();\nmd5(x);\n" },
+      },
+      undefined,
+      { disabled: [], custom: [custom("legacy", "legacyApi", "x:移行対象")] },
+    );
+    expect(value.summary.map((k) => [k.keyword, k.category])).toEqual([
+      ["md5", "crypto"],
+      ["legacy", "x:移行対象"],
+    ]);
+  });
+  it("大文字・小文字を区別しない(標準も、基準も)", async () => {
+    const { value } = await load({
+      changes: [{ status: "M", path: "a.py" }],
+      branch: { "a.py": "Eval(a)\nEVAL(b)\nselect a from t\n" },
+      base: { "a.py": "eval(a)\nSELECT a FROM t\n" },
+    });
+    expect(value.summary).toEqual([
+      { keyword: "eval", category: "dynamic-exec", head: 2, base: 1 },
+      { keyword: "SELECT", category: "sql", head: 1, base: 1 },
+    ]);
+  });
+  it("正規表現の記号を含む文字でも、止まらず、文字どおりに数える", async () => {
+    const { value } = await load(
+      {
+        changes: [{ status: "A", path: "a.py" }],
+        branch: { "a.py": "x = (a+)+$\nf(\n" },
+      },
+      undefined,
+      { disabled: [], custom: [custom("paren", "(a+)+$"), custom("open", "f(")] },
+    );
+    expect(value.summary.map((k) => [k.keyword, k.head])).toEqual([
+      ["paren", 1],
+      ["open", 1],
     ]);
   });
 });

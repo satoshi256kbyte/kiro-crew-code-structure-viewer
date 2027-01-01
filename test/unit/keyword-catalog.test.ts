@@ -26,7 +26,15 @@ const CASES: Case[] = [
   ["marshal", "python", "marshal.loads(b)", "marshal.dumps(b)"],
   ["yaml.load", "python", "yaml.load(s)", "yaml.safe_load(s)"],
   ["deserialize", "typescript", "deserialize(s)", "deserializer"],
-  ["SELECT", "python", 'q = "SELECT a FROM t WHERE x"', "select a from t"],
+  ["SELECT", "python", 'q = "SELECT a FROM t WHERE x"', "SELECT a"],
+  ["SELECT", "python", "select a from t", "from t select"],
+  ["SELECT", "typescript", "Select a From t", "select"],
+  ["eval", "python", "EVAL(x)", "evaluate(x)"],
+  ["exec", "python", "Exec(code)", "Exec"],
+  ["random", "typescript", "math.RANDOM()", "math.floor(1)"],
+  ["ECB/DES/RC4", "python", "aes.mode_ecb", "decode"],
+  ["subprocess", "python", "import SubProcess", "sub_process"],
+  ["open(", "python", "OPEN(p)", "Opened(p)"],
   ["INSERT", "typescript", "INSERT INTO t VALUES (1)", "INSERT t"],
   ["UPDATE", "python", "UPDATE t SET a = 1", "UPDATE\nSET"],
   ["DELETE", "typescript", "DELETE FROM t", "DELETE t"],
@@ -115,10 +123,11 @@ describe("キーワードの一覧", () => {
     expect(CATEGORIES).toHaveLength(12);
   });
 
-  it("正規表現は、g フラグ付きで、空の文字に当たらない", () => {
+  it("正規表現は、大文字・小文字を区別しない(i)、g フラグ付きで、空の文字に当たらない", () => {
     for (const e of ENTRIES) {
       for (const re of Object.values(e.patterns)) {
         expect(re.flags).toContain("g");
+        expect(re.flags).toContain("i");
         expect("".match(re)).toBeNull();
       }
     }

@@ -1,6 +1,8 @@
 // 注意キーワードの、分類の名前と、説明の文。docs/機能-注意キーワード.md の「説明」のとおり。
 // 危険度の順位は、src/core/keyword-catalog.ts の分類の並び。
 import { CATEGORIES, type CategoryId } from "../core/keyword-catalog";
+import { positionOf } from "../core/keyword-order";
+import { CUSTOM_PREFIX, type SettingsError } from "../core/keyword-settings";
 
 export const CATEGORY_LABEL: Readonly<Record<CategoryId, string>> = {
   "dynamic-exec": "動的な実行",
@@ -45,12 +47,44 @@ const NOTE = "目印の文字を探しているだけなので、コメントや
 
 const isCategory = (id: string): id is CategoryId => (CATEGORIES as readonly string[]).includes(id);
 
-/** 分類の名前。一覧にない分類は、そのままの文字。 */
-export const categoryLabel = (id: string): string => (isCategory(id) ? CATEGORY_LABEL[id] : id);
-
-/** バッジの説明: 分類の名前、危険度の順位、危険な理由、断り。 */
-export function explainKeyword(id: string): string {
-  if (!isCategory(id)) return NOTE;
-  const rank = CATEGORIES.indexOf(id) + 1;
-  return `${CATEGORY_LABEL[id]}(危険度 ${String(rank)}/${String(CATEGORIES.length)}): ${CATEGORY_EXPLAIN[id]}${NOTE}`;
+/** 分類の名前。自分の分類(`x:` の名前)は、名前だけ。一覧にない分類は、そのままの文字。 */
+export function categoryLabel(id: string): string {
+  if (isCategory(id)) return CATEGORY_LABEL[id];
+  return id.startsWith(CUSTOM_PREFIX) ? id.slice(CUSTOM_PREFIX.length) : id;
 }
+
+const CUSTOM_EXPLAIN =
+  "自分で足した分類です。自分で決めた目印の文字を、そのままの文字として探しています。";
+
+/**
+ * バッジの説明: 分類の名前、利用者が決めた順の位置、危険な理由、断り。
+ * `order` は、今の分類の順(自分の分類を含む)。
+ */
+export function explainKeyword(category: string, order: readonly string[]): string {
+  const position = positionOf(order, category);
+  const head = `${categoryLabel(category)}(危険度 ${String(position ?? order.length)}/${String(order.length)})`;
+  if (isCategory(category)) return `${head}: ${CATEGORY_EXPLAIN[category]}${NOTE}`;
+  if (category.startsWith(CUSTOM_PREFIX)) return `${head}: ${CUSTOM_EXPLAIN}${NOTE}`;
+  return NOTE;
+}
+
+/** 入力の確認の、画面に出す理由。 */
+export const SETTINGS_ERROR_TEXT: Readonly<Record<SettingsError, string>> = {
+  "empty-name": "名前を入力してください",
+  "empty-text": "探す文字を入力してください",
+  "too-long-name": "名前は 40 文字まで、探す文字は 100 文字までです",
+  "too-long-text": "名前は 40 文字まで、探す文字は 100 文字までです",
+  "bad-char": "改行などの使えない文字が含まれています",
+  "bad-category": "分類の名前を入力してください(30 文字まで)",
+  "duplicate-name": "同じ名前のキーワードが、すでにあります",
+  "duplicate-text": "同じ探す文字が、すでにあります",
+  "too-many": "足せるキーワードは 50 件までです",
+  "bad-shape": "入力を確かめてください",
+  "unknown-keyword": "入力を確かめてください",
+};
+
+/** 入力欄のそばに、いつも出す説明。 */
+export const ADD_HELP = [
+  "大文字と小文字は区別しません(例: SELECT、select、Select は、同じに数えます)。",
+  "入力した文字は、そのままの文字として探します(正規表現ではありません。「.」や「(」も、ただの文字です)。コメントや文字列の中の当たりも数えます。",
+] as const;
