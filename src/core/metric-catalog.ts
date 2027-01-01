@@ -8,10 +8,7 @@ import {
   parseRadon,
   type ReportParser,
 } from "./metric-reports";
-import type { FileMetricId } from "./metrics";
-
-export const LANGUAGES = ["python", "typescript"] as const;
-export type Language = (typeof LANGUAGES)[number];
+import type { FileMetricId, Language } from "./metrics";
 
 /** レポートの大きさの上限(文字数)。超えたら、ないのと同じに扱う。 */
 export const MAX_REPORT_CHARS = 10 * 1024 * 1024;

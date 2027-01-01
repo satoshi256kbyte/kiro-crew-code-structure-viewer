@@ -1,5 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { diffOf, FILE_METRICS, judge, levelOf, METRIC_IDS, METRICS } from "../../src/core/metrics";
+import {
+  diffOf,
+  FILE_METRICS,
+  formatDiff,
+  formatValue,
+  judge,
+  LANGUAGES,
+  levelOf,
+  METRIC_IDS,
+  METRICS,
+} from "../../src/core/metrics";
 
 describe("levelOf(目安)", () => {
   it("カバレッジは、80% 以上が良い、60% 以上 80% 未満が注意、60% 未満が悪い", () => {
@@ -85,5 +95,25 @@ describe("指標の定義", () => {
     expect(METRICS.coverage).toMatchObject({ higherIsBetter: true, good: 80, caution: 60 });
     expect(METRICS.complexity).toMatchObject({ higherIsBetter: false, good: 10, caution: 20 });
     expect(METRICS.coupling).toMatchObject({ higherIsBetter: false, good: 5, caution: 9 });
+  });
+});
+
+describe("formatValue / formatDiff", () => {
+  it("カバレッジは % を付け、ほかは数字だけ", () => {
+    expect(formatValue("coverage", 85)).toBe("85%");
+    expect(formatValue("coverage", 85.5)).toBe("85.5%");
+    expect(formatValue("complexity", 12)).toBe("12");
+    expect(formatValue("coupling", 0)).toBe("0");
+  });
+  it("差は、正に +、負に -、0 に ± を付け、カバレッジは pt を付ける", () => {
+    expect(formatDiff("coverage", 25)).toBe("+25pt");
+    expect(formatDiff("coverage", -0.5)).toBe("-0.5pt");
+    expect(formatDiff("coverage", 0)).toBe("±0pt");
+    expect(formatDiff("complexity", 9)).toBe("+9");
+    expect(formatDiff("complexity", -3)).toBe("-3");
+    expect(formatDiff("coupling", 0)).toBe("±0");
+  });
+  it("言語は、Python と TypeScript", () => {
+    expect(LANGUAGES).toEqual(["python", "typescript"]);
   });
 });

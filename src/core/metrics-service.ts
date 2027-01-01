@@ -1,15 +1,8 @@
 import { isSensitivePath } from "./change-tree";
 import { readChanges, selectBranch } from "./change-tree-service";
-import {
-  LANGUAGES,
-  MAX_REPORT_CHARS,
-  SOURCES,
-  languageOfPath,
-  type Language,
-  type ReportSource,
-} from "./metric-catalog";
+import { MAX_REPORT_CHARS, SOURCES, languageOfPath, type ReportSource } from "./metric-catalog";
 import { bindReport, parseReport, type ReportValues } from "./metric-reports";
-import { FILE_METRICS, type FileMetricId } from "./metrics";
+import { FILE_METRICS, LANGUAGES, type FileMetricId, type Language } from "./metrics";
 import type { GitPort, WorkTreePort } from "./ports";
 
 /** 返すファイルの数の上限。超えたら、先頭から残す。 */

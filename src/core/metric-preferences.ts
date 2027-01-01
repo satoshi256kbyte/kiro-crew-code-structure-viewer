@@ -1,7 +1,6 @@
 // 「使わない」と選んだ、言語と指標の組の、保存する文字の作り方と読み方。保存そのもの(ブラウザの localStorage)は、画面が行う。
 // サーバーにも、対象のリポジトリにも、書かない(constitution I、VI)。
-import { LANGUAGES, type Language } from "./metric-catalog";
-import { FILE_METRICS, type FileMetricId } from "./metrics";
+import { FILE_METRICS, LANGUAGES, type FileMetricId, type Language } from "./metrics";
 
 const KEY_PREFIX = "rsv.hidden-metrics:";
 

@@ -165,13 +165,17 @@ const CALC_TS_BASE =
 const CALC_TS_HEAD =
   "export class Summer {\n  total(items: number[]): number {\n    let sum = 0;\n    for (const n of items) sum += n;\n    return sum;\n  }\n\n  mean(items: number[]): number {\n    return items.length === 0 ? 0 : this.total(items) / items.length;\n  }\n}\n";
 
-/** Part1 から Part6 までの 6 つのクラスを使う Hub(結合度 6)。 */
+/** Part1 から Part10 までのクラスと、6 つを使う Hub(結合度 6)、10 を使う Mega(結合度 10)。 */
 function hubSource(): string {
-  const parts = [1, 2, 3, 4, 5, 6].map((n) => `export class Part${String(n)} {}\n`);
-  const methods = [1, 2, 3, 4, 5, 6].map(
-    (n) => `  p${String(n)}(): Part${String(n)} {\n    return new Part${String(n)}();\n  }\n`,
-  );
-  return `${parts.join("")}\nexport class Hub {\n${methods.join("")}}\n`;
+  const parts = Array.from({ length: 10 }, (_, i) => `export class Part${String(i + 1)} {}\n`);
+  const users = (name: string, count: number): string => {
+    const methods = Array.from({ length: count }, (_, i) => {
+      const n = String(i + 1);
+      return `  p${n}(): Part${n} {\n    return new Part${n}();\n  }\n`;
+    });
+    return `export class ${name} {\n${methods.join("")}}\n`;
+  };
+  return `${parts.join("")}\n${users("Hub", 6)}\n${users("Mega", 10)}`;
 }
 
 function coverageXml(calcRate: string, extra: string): string {

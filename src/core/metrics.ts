@@ -8,6 +8,10 @@ export type MetricId = (typeof METRIC_IDS)[number];
 export const FILE_METRICS = ["coverage", "complexity"] as const satisfies readonly MetricId[];
 export type FileMetricId = (typeof FILE_METRICS)[number];
 
+/** 指標を出す言語。 */
+export const LANGUAGES = ["python", "typescript"] as const;
+export type Language = (typeof LANGUAGES)[number];
+
 export type Level = "good" | "caution" | "bad";
 export type Tone = "green" | "yellow" | "red" | "gray";
 
@@ -61,4 +65,14 @@ export function judge(id: MetricId, head: number | null, base: number | null): T
     return diff > 0 === METRICS[id].higherIsBetter ? "green" : "red";
   }
   return LEVEL_TONE[levelOf(id, head)];
+}
+
+/** 数字の文字。カバレッジは % を付ける。 */
+export const formatValue = (id: MetricId, value: number): string =>
+  id === "coverage" ? `${String(value)}%` : String(value);
+
+/** 差の文字。正は `+`、負は `-`、0 は `±`。カバレッジは、ポイント(pt)を付ける。 */
+export function formatDiff(id: MetricId, diff: number): string {
+  const sign = diff > 0 ? "+" : diff < 0 ? "-" : "±";
+  return `${sign}${String(Math.abs(diff))}${id === "coverage" ? "pt" : ""}`;
 }
