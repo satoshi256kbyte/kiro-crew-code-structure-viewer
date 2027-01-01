@@ -80,6 +80,10 @@ corepack pnpm exec playwright install chromium
 
 品質ゲートの一覧は、[docs/品質.md](docs/品質.md) にあります。
 
+## モック
+
+見た目の見本は、`main` に入れず、GitHub のアーティファクトに上げます。手順は、[AGENTS.md](AGENTS.md) の「モック」にあります。
+
 ## 守ること
 
 - 対象のリポジトリを書き換えない。git は読み取りのコマンドだけを使う。
