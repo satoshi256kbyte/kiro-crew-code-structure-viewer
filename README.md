@@ -1,4 +1,4 @@
-# Kiro Crew Structure Viewer
+# Kiro Crew Code Structure Viewer
 
 Kiro Crew のための、たくさんの Git リポジトリの、ディレクトリ構成、ブランチの差分、クラス図、品質の指標を、1つの画面で見る Web アプリです。
 1つの Docker コンテナで動き、ブラウザで見ます。見るだけで、対象のリポジトリは書き換えません。
