@@ -124,7 +124,12 @@
       "path": "lib/animals.py",
       "language": "python",
       "status": "modified",
-      "methods": ["bark", "fetch"],
+      "methods": [
+        { "name": "fetch", "status": "added" },
+        { "name": "bark", "status": "modified" },
+        { "name": "sit", "status": "deleted" },
+        { "name": "name", "status": "unchanged" }
+      ],
       "moreMethods": 0
     }
   ],
@@ -137,7 +142,8 @@
 - `kind` は `class`、`interface`。`language` は `python`、`typescript`。
 - `status` は `added`、`modified`、`deleted`、`unchanged`。`deleted` は、基準ブランチから分かれたところの中身から読む。
   変更のないファイルのクラスは `unchanged`。
-- `methods` は、メソッドの名前(20 まで)。超えた数が `moreMethods`。
+- `methods` は、メソッド(20 まで)。超えた数が `moreMethods`。1 つは `name`(書かれたとおりの名前)と `status` を持つ。
+  `status` は `added`、`modified`、`deleted`、`unchanged`(クラスの `status` と同じ名前)。詳しい決め方は、下の「メソッドの状態」。
 - `relations` の `kind` は `inherits`(継承。TypeScript の実装を含む)、`uses`(利用)。`from` が、子、または使う側。
   同じ組は、`inherits` だけを返す。自分自身への関係は返さない。
 - `notes.unsupportedFiles` は、対応していない言語の、変更したファイルの数。文字でないファイルと、鍵や認証情報のファイルは、
@@ -153,6 +159,19 @@
 | 400 | `{"error":"unknown-branch"}` | `ref` が一覧にない |
 | 503 | `{"error":"no-target"}` | `TARGET_REPO` がない |
 | 500 | `{"error":"git-failed"}` | git が失敗した。中身は書かない |
+
+### メソッドの状態
+
+- `status` が `modified` のクラスだけ、メソッドに印が付く。`added`、`deleted`、`unchanged` のクラスの `methods` は、すべて `unchanged`
+  (クラスの状態が、箱の枠で示される)。
+- `modified` のクラスでは、基準ブランチから分かれたところのメソッドと、選んだブランチのメソッドを、名前で突き合わせる。
+  同じ名前が複数あるとき(オーバーロードなど)は、書かれた順の、同じ番目どうしを突き合わせる。
+  - 選んだブランチにだけある: `added`。基準ブランチにだけある: `deleted`(名前を変えたメソッドは、元が `deleted`、新しい方が `added`)。
+  - 両方にあり、メソッドの文字(空白とコメントを含む)が違う: `modified`。同じ: `unchanged`。
+- `deleted` のメソッドも、`methods` に含める。並びは、`added` と `modified`(選んだブランチの書かれた順)、`deleted`(基準ブランチの書かれた順)、
+  `unchanged`(選んだブランチの書かれた順)。20 を超えるときは、この並びの先頭から 20 を残し、残りの数を `moreMethods` にする。
+  変更したメソッドが先に残る。
+- 変更の前は、`methods` が名前の文字列の配列だった。この形(`methods` の要素がオブジェクト)への変更は、画面と API を同じ PR で直す。
 
 ## 決めたこと
 
