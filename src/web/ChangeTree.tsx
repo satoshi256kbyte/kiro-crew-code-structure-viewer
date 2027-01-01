@@ -133,7 +133,7 @@ export function ChangeTreeView() {
 
   return (
     <main>
-      <h1>Kiro Crew Code Structure Viewer</h1>
+      <h1>Sabun-miru</h1>
       {state.kind === "loading" && <p>読み込み中</p>}
       {state.kind === "error" && <p role="alert">{state.message}</p>}
       {state.kind === "ready" && (
