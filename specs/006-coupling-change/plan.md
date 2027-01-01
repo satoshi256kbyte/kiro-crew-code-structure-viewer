@@ -15,8 +15,9 @@
   `buildDiagram` に、基準の集まりを渡せるようにし、`DiagramClass.baseCoupling` を返す
 - `src/core/class-diagram-service.ts`: 変更したファイルの基準の解析結果を使い回して、基準の集まりを作る。基準の外部のクラスを、基準のコミットで探して足す
 - `src/core/ports.ts`、`src/adapters/git.ts`: `GitPort.findBaseClassFiles`(分かれたコミットでの `git grep`。読み取りだけ)
-- `src/web/ClassDiagram.tsx`、`metric-text.ts`、`style.css`: 箱のバッジの文字(差)、幅、色、説明の足し、読み上げの文
-- `test/`: ユニット、プロパティ、E2E(6 つのシナリオ)、フィクスチャ(`feature/coupling`)
+- `src/core/metrics.ts`: `couplingChange`(差の記号と読み上げ)、`fileCouplings`(ファイルごとの、結合度の最大と、基準の最大)
+- `src/web/ClassDiagram.tsx`、`MetricsPanel.tsx`、`metric-text.ts`、`style.css`: 箱のバッジの文字(差)、幅、色、説明の足し、読み上げの文、表の欄の差
+- `test/`: ユニット、プロパティ、E2E(7 つのシナリオ)、フィクスチャ(`feature/coupling`)
 
 ## Technical Context
 
@@ -58,7 +59,7 @@
 | I 読み取り専用 | 合格 | 足すのは、`git merge-base` と `git grep` と `git cat-file` の読み取りだけ。対象のコードは動かさない |
 | II 中身と秘密 | 合格 | 探す名前は、識別子の形に限る(今の `lookupNames`)。鍵や文字でないファイルは、読まない。クラス名は、Preact が文字として入れる |
 | III 指標 | 合格 | 基準が取れないときは、差を出さない(推測しない)。色だけに頼らない |
-| IV テスト | 合格 | 数え込みは、ユニットとプロパティ。画面は、シナリオごとの E2E(6 個) |
+| IV テスト | 合格 | 数え込みは、ユニットとプロパティ。画面は、シナリオごとの E2E(7 個) |
 | V 品質ゲート | 合格 | `docs/品質.md` の全ゲートを通す |
 | VI シンプル | 合格 | 新しい依存も、保存も、API もない。項目 1 つと、ポートの口 1 つ |
 

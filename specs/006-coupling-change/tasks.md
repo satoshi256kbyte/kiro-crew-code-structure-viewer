@@ -29,7 +29,13 @@
 - [x] T030 赤: E2E `test/e2e-web/結合度の変化/coupling-change.spec.ts`(6 個のシナリオ。名前は id と同じ)
 - [x] T031 `src/web/ClassDiagram.tsx`、`metric-text.ts`、`style.css` を直し、緑にする
 
-## Phase 5: 仕上げ
+## Phase 5: ファイルの表
+
+- [x] T050 赤: `test/unit/metrics.test.ts`(`fileCouplings`: 最大、基準の最大、基準なしは null、削除のクラスの扱い、外部は入れない)、
+  E2E `結合度の変化/ファイルの表`(`test/e2e-web/結合度の変化/coupling-change.spec.ts`)
+- [x] T051 `src/core/metrics.ts`、`src/web/MetricsPanel.tsx` を直し、緑にする。`指標/ファイルの表` の期待を直す
+
+## Phase 6: 仕上げ
 
 - [x] T040 品質ゲート(format:check、lint、check:read-only、typecheck、test:coverage、lint:md、build、test:mutation)と、E2E(この機能、クラス図、指標)
 - [x] T041 `/speckit.analyze` をもう一度。`analysis.md` に結果を足す

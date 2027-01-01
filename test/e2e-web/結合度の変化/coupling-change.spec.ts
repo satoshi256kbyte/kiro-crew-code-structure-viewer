@@ -73,6 +73,23 @@ test("結合度の変化/変更のないクラス", async ({ page }) => {
   await expect(box(page, "src/cp/deps.ts#DepA").locator("g.coupling")).toHaveCount(0);
 });
 
+test("結合度の変化/ファイルの表", async ({ page }) => {
+  await open(page);
+  const cell = (file: string): Locator =>
+    page
+      .getByRole("table", { name: "ファイルごとの指標" })
+      .locator(`tr[data-file="${file}"] td`)
+      .nth(3);
+  // grow.ts: 基準の最大 5(Grow)、選んだブランチの最大 7(Grow)
+  await expect(cell("src/cp/grow.ts")).toHaveText("7 ▲2");
+  await expect(cell("src/cp/grow.ts").locator("[data-tone]")).toHaveAttribute("data-tone", "red");
+  await expect(cell("src/cp/grow.ts").locator("[data-tone]")).toHaveCSS("color", RED);
+  // 追加したファイルは、基準がないので、差を出さない。色は目安
+  await expect(cell("src/cp/brand.ts")).toHaveText("3");
+  await expect(cell("src/cp/brand.ts").locator("[data-tone]")).toHaveCSS("color", GREEN);
+  await expect(cell("src/cp/new.ts")).toHaveText("1");
+});
+
 test("結合度の変化/説明", async ({ page }) => {
   await open(page);
   const tip = page.getByRole("tooltip");

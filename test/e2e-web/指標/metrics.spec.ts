@@ -132,7 +132,8 @@ test("指標/ファイルの表", async ({ page }) => {
   await expect(calc.locator("td").nth(1)).toHaveText("85% (基準 60%、+25pt)");
   await expect(calc.locator("td").nth(1).locator("[data-tone]")).toHaveCSS("color", GREEN);
   await expect(calc.locator("td").nth(2)).toHaveText("12 (基準 3、+9)");
-  await expect(calc.locator("td").nth(3)).toHaveText("2");
+  // 基準の Calculator は 0。増えたので、差が付く(結合度の変化)
+  await expect(calc.locator("td").nth(3)).toHaveText("2 ▲2");
   const extra = t.locator('tr[data-file="lib/extra.py"]');
   await expect(extra.locator("td").nth(1)).toHaveText("70% (基準: 不明)");
   await expect(extra.locator("td").nth(2)).toHaveText("不明");

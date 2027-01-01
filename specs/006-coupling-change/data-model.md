@@ -9,6 +9,13 @@
 | `coupling` | number / null | 選んだブランチの結合度(削除したクラスは、基準の数)。変更のないファイルから足したクラスは null |
 | `baseCoupling` | number / null | 基準から分かれたところの、同じ `id` のクラスの結合度。追加、削除、変更のないファイルから足したクラス、基準の中身が読めないときは null |
 
+## ファイルの表の結合度(画面)
+
+| 項目 | 意味 |
+| --- | --- |
+| `head` | そのファイルのクラスの `coupling` の最大(`null` は除く) |
+| `base` | そのファイルのクラスの `baseCoupling` の最大(`null` は除く)。1 つもなければ `null` |
+
 ## 決まり
 
 - 差(画面): `diffOf("coupling", coupling, baseCoupling)`。どちらかが null なら、差なし。

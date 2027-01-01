@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   couplingChange,
   diffOf,
+  fileCouplings,
   FILE_METRICS,
   formatDiff,
   formatValue,
@@ -128,5 +129,35 @@ describe("couplingChange", () => {
   });
   it("基準がなければ null", () => {
     expect(couplingChange(3, null)).toBeNull();
+  });
+});
+
+describe("fileCouplings", () => {
+  const c = (path: string, coupling: number | null, baseCoupling: number | null) => ({
+    path,
+    coupling,
+    baseCoupling,
+  });
+  it("ファイルごとに、結合度の最大と、基準の結合度の最大を返す", () => {
+    const out = fileCouplings([
+      c("a.ts", 3, 3),
+      c("a.ts", 8, null),
+      c("a.ts", 5, 2),
+      c("b.ts", 1, 4),
+    ]);
+    expect([...out]).toEqual([
+      ["a.ts", { head: 8, base: 3 }],
+      ["b.ts", { head: 1, base: 4 }],
+    ]);
+  });
+  it("基準の数字があるクラスがなければ、base は null。結合度が null のクラス(外部)は入れない", () => {
+    const out = fileCouplings([c("a.ts", 2, null), c("e.ts", null, null), c("z.ts", 0, 0)]);
+    expect([...out]).toEqual([
+      ["a.ts", { head: 2, base: null }],
+      ["z.ts", { head: 0, base: 0 }],
+    ]);
+  });
+  it("クラスがなければ空", () => {
+    expect(fileCouplings([]).size).toBe(0);
   });
 });
