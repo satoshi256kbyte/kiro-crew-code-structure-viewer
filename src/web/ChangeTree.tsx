@@ -1,6 +1,6 @@
 // 変更ツリーの画面。文字は、Preact が文字として入れる(HTML として解釈させない。constitution II)。
 import { useEffect, useState } from "preact/hooks";
-import { apiFetch } from "./api-fetch";
+import { useApiFetch, type ApiFetch } from "./api-fetch";
 import type { ChangeTreeResponse } from "../core/change-tree-service";
 import type { ChangeStatus, LineCounts, TreeNode } from "../core/change-tree";
 import type { DiffView } from "../core/file-diff";
@@ -37,10 +37,10 @@ const ERROR_MESSAGE: Record<string, string> = {
   "unknown-branch": "そのブランチは、手元にありません",
 };
 
-async function load(ref: string | null): Promise<State> {
+async function load(fetcher: ApiFetch, ref: string | null): Promise<State> {
   const query = ref === null ? "" : `?ref=${encodeURIComponent(ref)}`;
   try {
-    const res = await apiFetch(`/api/change-tree${query}`);
+    const res = await fetcher(`/api/change-tree${query}`);
     if (res.ok) return { kind: "ready", data: (await res.json()) as ChangeTreeResponse };
     const body = (await res.json()) as { error?: string };
     return { kind: "error", message: ERROR_MESSAGE[body.error ?? ""] ?? "読み込めませんでした" };
@@ -133,17 +133,18 @@ export function ChangeTreeView({
   );
   const [state, setState] = useState<State>({ kind: "loading" });
   const [openPath, setOpenPath] = useState<string | null>(null);
+  const fetcher = useApiFetch();
   const [view, setView] = useState<DiffView>("diff");
 
   useEffect(() => {
     let current = true;
-    void load(ref).then((next) => {
+    void load(fetcher, ref).then((next) => {
       if (current) setState(next);
     });
     return () => {
       current = false;
     };
-  }, [ref]);
+  }, [ref, fetcher]);
 
   return (
     <main>

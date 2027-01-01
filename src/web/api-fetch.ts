@@ -1,13 +1,13 @@
-// API を読む。枠(Kiro Crew)の中では、ホストへの呼び出しに差し替える(src/web/host-bridge.ts)。外では、`fetch`。
+// API を読む口。枠(Kiro Crew の MCP App)や、Kiro Crew の App の右パネルの中では、呼び出しの送り先を差し替える。
+// 右パネルのタブは、チャットごとに、同じ束が同時に動くので、差し替えは、画面の木ごとに、context で渡す。
+import { createContext } from "preact";
+import { useContext } from "preact/hooks";
+
 export type ApiFetch = (url: string, init?: RequestInit) => Promise<Response>;
 
-let override: ApiFetch | null = null;
+const browserFetch: ApiFetch = (url, init) => fetch(url, init);
 
-/** 枠の中で、呼び出しの送り先を差し替える。 */
-export function setApiFetch(next: ApiFetch | null): void {
-  override = next;
-}
+export const ApiFetchContext = createContext<ApiFetch>(browserFetch);
 
-export function apiFetch(url: string, init?: RequestInit): Promise<Response> {
-  return override === null ? fetch(url, init) : override(url, init);
-}
+/** 今の画面の木の、API の口。差し替えがなければ、`fetch`。 */
+export const useApiFetch = (): ApiFetch => useContext(ApiFetchContext);

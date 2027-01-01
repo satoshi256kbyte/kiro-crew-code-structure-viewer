@@ -2,11 +2,11 @@
 // 切り替えられるのは、`onSelect` があり、サーバーが開ける(`selectable`)ものだけ。単体の画面では、一覧を見せるだけ。
 import { useEffect, useState } from "preact/hooks";
 import type { WorktreesResponse } from "../core/worktrees";
-import { apiFetch } from "./api-fetch";
+import { useApiFetch, type ApiFetch } from "./api-fetch";
 
-async function load(): Promise<WorktreesResponse | null> {
+async function load(fetcher: ApiFetch): Promise<WorktreesResponse | null> {
   try {
-    const res = await apiFetch("/api/worktrees");
+    const res = await fetcher("/api/worktrees");
     return res.ok ? ((await res.json()) as WorktreesResponse) : null;
   } catch {
     return null;
@@ -19,15 +19,16 @@ export const labelOf = (entry: { ref: string | null; detached: string | null }):
 
 export function WorktreePicker({ onSelect }: { onSelect?: (id: string) => void }) {
   const [state, setState] = useState<WorktreesResponse | null>(null);
+  const fetcher = useApiFetch();
   useEffect(() => {
     let current = true;
-    void load().then((next) => {
+    void load(fetcher).then((next) => {
       if (current) setState(next);
     });
     return () => {
       current = false;
     };
-  }, []);
+  }, [fetcher]);
   if (state === null || state.problem !== null || state.current === null) return null;
   const { current } = state;
   const many = state.repos.some((g) => g.worktrees.length > 1) || state.repos.length > 1;

@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { PROBLEM_TEXT } from "../core/problem-text";
 import type { Problem } from "../core/repo-layout";
 import { ChangeTreeView } from "./ChangeTree";
-import { setApiFetch } from "./api-fetch";
+import { ApiFetchContext, type ApiFetch } from "./api-fetch";
 import { apiThroughHost, createHostBridge, type ToolResultParams } from "./host-bridge";
 import "./style.css";
 
@@ -50,6 +50,7 @@ export function targetOf(result: ToolResultParams): Target {
 
 function Embed() {
   const [target, setTarget] = useState<Target>({ kind: "waiting" });
+  const [fetcher, setFetcher] = useState<ApiFetch | null>(null);
   // API の呼び出しが読む「今開いているフォルダー」。子の読み込みより先に変わるよう、描くときに更新する
   const repo = useRef<string | null>(null);
   repo.current = target.kind === "open" ? target.repo : null;
@@ -64,7 +65,7 @@ function Embed() {
         });
       },
     });
-    setApiFetch(apiThroughHost(bridge, () => repo.current));
+    setFetcher(() => apiThroughHost(bridge, () => repo.current));
     bridge.onToolResult((result) => {
       setTarget(targetOf(result));
     });
@@ -83,7 +84,6 @@ function Embed() {
     observer.observe(document.body);
     return () => {
       observer.disconnect();
-      setApiFetch(null);
     };
   }, []);
 
@@ -103,14 +103,17 @@ function Embed() {
       </main>
     );
   }
+  if (fetcher === null) return null;
   return (
-    <ChangeTreeView
-      key={target.repo}
-      initialRef={target.ref}
-      onSelectWorktree={(id) => {
-        setTarget({ kind: "open", repo: id, ref: null });
-      }}
-    />
+    <ApiFetchContext.Provider value={fetcher}>
+      <ChangeTreeView
+        key={target.repo}
+        initialRef={target.ref}
+        onSelectWorktree={(id) => {
+          setTarget({ kind: "open", repo: id, ref: null });
+        }}
+      />
+    </ApiFetchContext.Provider>
   );
 }
 

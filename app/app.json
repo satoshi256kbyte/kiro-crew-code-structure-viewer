@@ -1,0 +1,35 @@
+{
+  "name": "sabun-miru",
+  "version": "0.0.0",
+  "displayName": "Sabun-miru",
+  "description": "Git リポジトリ(作業ツリーでもよい)の、基準ブランチとの差を、変更ツリー、差分、クラス図、指標で見る。見るだけで、書き換えない。",
+  "author": "satoshi256kbyte",
+  "license": "UNLICENSED",
+  "minKiroCrewVersion": "0.18.0",
+  "tags": ["git", "diff", "worktree", "review"],
+  "ui": {
+    "entry": "index.mjs",
+    "pages": [{ "route": "/apps/sabun-miru", "label": "Sabun-miru", "icon": "GitBranch" }]
+  },
+  "contributes": {
+    "panelTabs": [
+      {
+        "id": "sabun-miru",
+        "title": "Sabun-miru",
+        "menuLabel": "Sabun-miru",
+        "menuDescription": "このチャットの作業フォルダーの、基準ブランチとの差を見る",
+        "icon": "GitBranch",
+        "entry": "index.mjs"
+      }
+    ]
+  },
+  "backend": {
+    "entryPoint": "backend/sabun-miru-app.mjs",
+    "type": "node",
+    "port": "auto",
+    "healthCheck": "/health"
+  },
+  "permissions": {
+    "api": ["/api/chat/slots"]
+  }
+}
