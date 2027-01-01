@@ -3,6 +3,7 @@ import { useEffect, useState } from "preact/hooks";
 import type { ChangeTreeResponse } from "../core/change-tree-service";
 import type { ChangeStatus, LineCounts, TreeNode } from "../core/change-tree";
 import type { DiffView } from "../core/file-diff";
+import { ClassDiagramView } from "./ClassDiagram";
 import { FileDiffView } from "./FileDiff";
 
 type State =
@@ -172,6 +173,7 @@ function Ready({
           <div class="tree" aria-label="変更ツリー">
             <Nodes nodes={data.changes.nodes} openPath={openPath} onOpen={onOpen} />
           </div>
+          <ClassDiagramView branch={data.branch} />
           {openPath !== null && (
             <FileDiffView branch={data.branch} path={openPath} view={view} onView={onView} />
           )}
