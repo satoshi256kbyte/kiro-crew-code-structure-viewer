@@ -48,3 +48,52 @@ h1 {
 .status.modified {
   color: #9a6700;
 }
+button.name {
+  all: unset;
+  cursor: pointer;
+  font: inherit;
+}
+.row.file button.name:hover,
+.row.file button.name[aria-pressed="true"] {
+  text-decoration: underline;
+}
+.file {
+  margin-top: 1rem;
+  border-top: 1px solid #d0d7de;
+}
+.file h2 {
+  font-size: 1rem;
+  font-family: ui-monospace, monospace;
+}
+.views {
+  display: flex;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+}
+.views button[aria-pressed="true"] {
+  font-weight: 600;
+}
+.hunk {
+  font-family: ui-monospace, monospace;
+  font-size: 0.85rem;
+}
+.line {
+  display: flex;
+  gap: 0.5rem;
+  white-space: pre;
+}
+.line .no {
+  min-width: 3ch;
+  text-align: right;
+  color: #656d76;
+}
+.line[data-kind="add"] {
+  background: #dafbe1;
+}
+.line[data-kind="del"] {
+  background: #ffebe9;
+}
+.gap {
+  margin: 0.25rem 0;
+  color: #656d76;
+}
