@@ -8,6 +8,7 @@ import {
   type Entry,
   type Relation,
 } from "./class-diagram";
+import { mapLimit } from "./map-limit";
 import type { ClassParserPort, GitPort, ParsedClass } from "./ports";
 
 /** 1 ファイルの文字数の上限。超えたら、読まない。 */
@@ -36,27 +37,6 @@ export type ClassDiagramResult =
   { ok: true; value: ClassDiagramResponse } | { ok: false; error: "unknown-branch" };
 
 const NO_NOTES: ClassDiagramNotes = { unsupportedFiles: 0, unreadableFiles: 0, truncated: false };
-
-/** 順番を守って、同時に動かす数を絞って、処理する。 */
-async function mapLimit<T, R>(
-  items: readonly T[],
-  limit: number,
-  fn: (item: T) => Promise<R>,
-): Promise<R[]> {
-  const out: R[] = [];
-  let next = 0;
-  const worker = async (): Promise<void> => {
-    for (;;) {
-      const i = next;
-      next += 1;
-      const item = items[i];
-      if (item === undefined) return;
-      out[i] = await fn(item);
-    }
-  };
-  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
-  return out;
-}
 
 /** ファイルの文字を読んで、クラスにする。ファイルがない、大きすぎる、読み取れないときは null。 */
 async function parseFile(

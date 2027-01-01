@@ -12,7 +12,7 @@
 
 - `src/core/keyword-catalog.ts`: 分類(危険度の順)と、キーワードの一覧(名前、分類、言語ごとの当たる書き方。並びが危険度の順)。データだけ
 - `src/core/keywords.ts`: 数える(`countKeywords`)、増減の文字(`formatChange`)、色(`toneOf`)、上位の選び方(`pickTop`)、合計(`sumCounts`)。純粋な関数
-- `src/core/map-limit.ts`: 同時に動かす数を絞る小さな関数(クラス図のものと同じ。006 と触れ合わないよう、別のファイルに置く。まとめるのは、あとの片付け)
+- `src/core/map-limit.ts`: 同時に動かす数を絞る小さな関数(クラス図のサービスと共通。006 のマージのあとに、クラス図のものを、ここへ移した)
 - `src/core/keywords-service.ts`: `loadKeywords`(ブランチの決定、変更したファイルの絞り込み、基準と選んだブランチの読み取り、集計、上限)
 - `src/core/keyword-settings.ts`: 利用者の編集(外す、足す)の、型、上限、確認(`validateSettings` 厳しい版、`readSettings` 読み捨てる版)、数える一覧の組み立て(`buildCatalog`)、文字どおりの数え方(`countLiteral`)
 - `src/server/app.ts`: `GET /api/keywords`、`POST /api/keywords`(既存のルートに足す。`GitPort` だけを使う。
@@ -104,9 +104,9 @@
 
 | Target | Section | Change | Design PR | Status |
 | --- | --- | --- | --- | --- |
-| `docs/API.md` | `GET /api/keywords`(新規)、「決めたこと」 | 注意キーワードの API と、分類とキーワードの一覧を足す | [#14](https://github.com/satoshi256kbyte/kiro-crew-code-structure-viewer/pull/14) | Open |
-| `docs/設定.md` | 「ブラウザに覚えるもの」 | `rsv.keyword-order`(分類の順)、`rsv.keyword-settings`(編集)を足す。1 つの鍵ずつ。読み方の決まりと、初期に戻すときに、両方を消すこと | [#14](https://github.com/satoshi256kbyte/kiro-crew-code-structure-viewer/pull/14) | Open |
-| `docs/API.md` | `POST /api/keywords`(新規)、「注意キーワードの一覧」 | キーワードの編集を渡す API、入力の決まり、エラー、大文字・小文字を区別しないこと、API は初期の順で返し、並べ替えは画面が行うこと | [#14](https://github.com/satoshi256kbyte/kiro-crew-code-structure-viewer/pull/14) | Open |
+| `docs/API.md` | `GET /api/keywords`(新規)、「決めたこと」 | 注意キーワードの API と、分類とキーワードの一覧を足す | [#14](https://github.com/satoshi256kbyte/kiro-crew-code-structure-viewer/pull/14) | Merged |
+| `docs/設定.md` | 「ブラウザに覚えるもの」 | `rsv.keyword-order`(分類の順)、`rsv.keyword-settings`(編集)を足す。1 つの鍵ずつ。読み方の決まりと、初期に戻すときに、両方を消すこと | [#14](https://github.com/satoshi256kbyte/kiro-crew-code-structure-viewer/pull/14) | Merged |
+| `docs/API.md` | `POST /api/keywords`(新規)、「注意キーワードの一覧」 | キーワードの編集を渡す API、入力の決まり、エラー、大文字・小文字を区別しないこと、API は初期の順で返し、並べ替えは画面が行うこと | [#14](https://github.com/satoshi256kbyte/kiro-crew-code-structure-viewer/pull/14) | Merged |
 | `docs/技術スタック.md` | None | 変更なし(新しい依存はない) | None | None |
 | 製品の記述 | `docs/機能-注意キーワード.md`(新しい文書) | この機能の PR で出す。人の承認が要る | None(この PR) | 承認待ち |
 

@@ -34,6 +34,7 @@ function setup(s: Setup): { git: GitPort; reads: string[] } {
       return Promise.resolve(s.base?.[path] ?? null);
     },
     findClassFiles: () => Promise.resolve([]),
+    findBaseClassFiles: () => Promise.resolve([]),
   };
   return { git, reads };
 }

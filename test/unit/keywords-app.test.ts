@@ -9,6 +9,7 @@ const git: GitPort = {
   readBranchFile: () => Promise.resolve("import subprocess\neval(x)\n"),
   readBaseFile: () => Promise.resolve("import subprocess\n"),
   findClassFiles: () => Promise.resolve([]),
+  findBaseClassFiles: () => Promise.resolve([]),
   diff: () => Promise.resolve({ nameStatus: "M\0a.py\0", numstat: "1\t1\ta.py\0" }),
   fileDiff: () => Promise.resolve(""),
 };
