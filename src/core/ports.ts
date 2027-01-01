@@ -14,4 +14,36 @@ export interface GitPort {
    * パスは、変更の一覧にあるものだけを渡す(src/core/file-diff-service.ts が守る)。
    */
   fileDiff(base: string, branch: string, path: string): Promise<string>;
+  /** ブランチの先頭にある、ファイルの文字。ファイルがなければ null。 */
+  readBranchFile(branch: string, path: string): Promise<string | null>;
+  /** 基準から分かれたところにある、ファイルの文字。ファイルがなければ null。 */
+  readBaseFile(base: string, branch: string, path: string): Promise<string | null>;
+  /**
+   * ブランチの先頭で、`class` か `interface` のあとに、名前のどれかが書かれているファイルのパス。
+   * 名前は、識別子の形のものだけを渡す(src/core/class-diagram.ts が守る)。
+   */
+  findClassFiles(branch: string, names: readonly string[]): Promise<string[]>;
+}
+
+export type ClassKind = "class" | "interface";
+
+/** ファイルから読み取った、クラス 1 つ。ソースの文字そのものは持たない(digest で違いだけを比べる)。 */
+export interface ParsedClass {
+  readonly name: string;
+  readonly kind: ClassKind;
+  /** 継承(実装を含む)している親の名前。 */
+  readonly bases: readonly string[];
+  /** クラスの中に出てくる、ほかの名前(型、作る、呼ぶ)。重なりを除く。 */
+  readonly uses: readonly string[];
+  readonly methods: readonly string[];
+  /** クラスの文字の SHA-256。 */
+  readonly digest: string;
+}
+
+/** ファイルの文字から、クラスを読み取る口。実装は src/adapters/class-parser.ts。対象のコードは動かさない。 */
+export interface ClassParserPort {
+  /** パスの言語の名前。対応していなければ null。 */
+  languageOf(path: string): string | null;
+  /** 読み取れなければ null。 */
+  parse(language: string, source: string): Promise<ParsedClass[] | null>;
 }

@@ -23,6 +23,9 @@ const git: GitPort = {
   listBranches: () => Promise.resolve(["feature/x", "main"]),
   currentBranch: () => Promise.resolve("feature/x"),
   originHead: () => Promise.resolve(null),
+  readBranchFile: () => Promise.resolve(null),
+  readBaseFile: () => Promise.resolve(null),
+  findClassFiles: () => Promise.resolve([]),
   diff: () => Promise.resolve({ nameStatus: "A\0a.txt\0", numstat: "1\t0\ta.txt\0" }),
   fileDiff: () => Promise.resolve("@@ -0,0 +1 @@\n+x\n"),
 };

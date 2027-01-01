@@ -9,6 +9,9 @@ function fakeGit(over: Partial<GitPort> = {}): GitPort & { calls: [string, strin
     listBranches: () => Promise.resolve(["feature/x", "main"]),
     currentBranch: () => Promise.resolve("feature/x"),
     originHead: () => Promise.resolve(null),
+    readBranchFile: () => Promise.resolve(null),
+    readBaseFile: () => Promise.resolve(null),
+    findClassFiles: () => Promise.resolve([]),
     fileDiff: () => Promise.resolve(""),
     diff: (base, branch) => {
       calls.push([base, branch]);

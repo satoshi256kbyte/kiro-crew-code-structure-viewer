@@ -204,3 +204,50 @@ describe("fileDiff", () => {
     expect(elapsed).toBeLessThan(1000);
   });
 });
+
+describe("クラス図のための、ファイルの読み取り", () => {
+  it("readBranchFile: ブランチの先頭のファイルの文字を返す。なければ null", async () => {
+    const port = createGitPort(repo);
+    expect(await port.readBranchFile("feature/tree", "src/app.ts")).toBe("a\nB\nc\nd\n");
+    expect(await port.readBranchFile("feature/tree", "docs/日本語 ファイル.md")).toBe("あ\n");
+    expect(await port.readBranchFile("feature/tree", "src/old.ts")).toBeNull();
+    expect(await port.readBranchFile("nope", "src/app.ts")).toBeNull();
+  });
+  it("readBranchFile: パターンや、オプションとして読まない", async () => {
+    const port = createGitPort(repo);
+    expect(await port.readBranchFile("feature/tree", "src/*.ts")).toBeNull();
+    expect(await port.readBranchFile("feature/tree", "--stat")).toBeNull();
+  });
+  it("readBaseFile: 分かれたところの中身を返す(main が進めた変更は入らない)", async () => {
+    const port = createGitPort(repo);
+    expect(await port.readBaseFile("main", "feature/tree", "README.md")).toBe("# sample\n");
+    expect(await port.readBaseFile("main", "feature/tree", "src/old.ts")).toBe("x\ny\n");
+    expect(await port.readBaseFile("main", "feature/tree", "src/new.ts")).toBeNull();
+  });
+  it("readBaseFile: 分かれたところがなければ null", async () => {
+    expect(await createGitPort(repo).readBaseFile("main", "nope", "README.md")).toBeNull();
+  });
+  it("findClassFiles: class か interface の宣言のあるファイルを、パスで返す", async () => {
+    const port = createGitPort(repo);
+    expect((await port.findClassFiles("feature/classes", ["Animal", "Store"])).sort()).toEqual([
+      "lib/animals.py",
+      "src/store.ts",
+    ]);
+    expect(await port.findClassFiles("feature/classes", ["Legacy"])).toEqual([]);
+  });
+  it("findClassFiles: 名前の一部では当たらない。日本語と $ の名前も探せる", async () => {
+    const port = createGitPort(repo);
+    expect(await port.findClassFiles("feature/classes", ["Ord"])).toEqual([]);
+    expect(await port.findClassFiles("feature/classes", ["注文$項目"])).toEqual(["src/symbols.ts"]);
+  });
+  it("findClassFiles: 名前がなければ、git を呼ばず空。正規表現の記号は、当たらない", async () => {
+    const port = createGitPort(repo);
+    expect(await port.findClassFiles("feature/classes", [])).toEqual([]);
+    expect(await port.findClassFiles("feature/classes", ["Or.er"])).toEqual([]);
+  });
+  it("findClassFiles: git が失敗したら、中身を含まないエラーにする", async () => {
+    await expect(createGitPort(repo).findClassFiles("nope", ["A"])).rejects.toThrow(
+      /^git grep failed$/,
+    );
+  });
+});

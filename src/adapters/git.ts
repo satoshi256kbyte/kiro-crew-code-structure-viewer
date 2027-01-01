@@ -96,5 +96,41 @@ export function createGitPort(repo: string): GitPort {
         path,
       ]);
     },
+    async readBranchFile(branch, path) {
+      // 中身だけを読む(外部の変換は動かさない)。ファイルがなければ、null
+      const r = await run(["cat-file", "blob", `refs/heads/${branch}:${path}`]);
+      return r.code === 0 ? r.stdout : null;
+    },
+    async readBaseFile(base, branch, path) {
+      const point = await run(["merge-base", `refs/heads/${base}`, `refs/heads/${branch}`]);
+      if (point.code !== 0) return null;
+      const r = await run(["cat-file", "blob", `${point.stdout.trim()}:${path}`]);
+      return r.code === 0 ? r.stdout : null;
+    },
+    async findClassFiles(branch, names) {
+      if (names.length === 0) return [];
+      // 名前は識別子の形だけが来る(src/core/class-diagram.ts)。念のため、正規表現の記号は、文字として扱う
+      const alternatives = names.map((n) => n.replace(/[\\^$.|?*+()[\]{}]/g, "\\$&")).join("|");
+      const prefix = `refs/heads/${branch}:`;
+      const r = await run([
+        "grep",
+        "-l",
+        "-z",
+        "-I",
+        "-w",
+        "-E",
+        "-e",
+        `(class|interface)[[:space:]]+(${alternatives})`,
+        `refs/heads/${branch}`,
+        "--",
+      ]);
+      // 終了コード 1 は、当たりなし
+      if (r.code === 1) return [];
+      if (r.code !== 0) throw new GitError("grep");
+      return r.stdout
+        .split("\0")
+        .filter((entry) => entry.startsWith(prefix))
+        .map((entry) => entry.slice(prefix.length));
+    },
   };
 }
