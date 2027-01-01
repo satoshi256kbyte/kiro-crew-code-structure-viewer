@@ -213,6 +213,7 @@
     {
       "path": "lib/calc.py",
       "language": "python",
+      "status": "modified",
       "metrics": {
         "coverage": { "head": 85.0, "base": 60.0 },
         "complexity": { "head": 12, "base": 3 },
@@ -228,8 +229,9 @@
 ```
 
 - `files` は、変更したファイルのうち、対応する言語(Python は `.py`、TypeScript は `.ts`、`.tsx`、`.mts`、`.cts`)で、削除でないもの。
+  例外として、削除したファイルのうち、基準の `todo` が 1 以上のものも含める(下の「削除したファイルの TODO」)。
   並びは、変更ツリーと同じ(パスの順)。300 を超えるときは、先頭から 300 を返し、`notes.truncated` が `true`。秘密のファイルは含めない。
-- `language` は `python`、`typescript`。`metrics` のキーは指標の名前(`coverage`、`complexity`、`duplication`、`lint`、`todo`)。指標を足すときは、キーが増える。
+- `status` は `added`、`modified`、`deleted`(変更ツリーと同じ)。`language` は `python`、`typescript`。`metrics` のキーは指標の名前(`coverage`、`complexity`、`duplication`、`lint`、`todo`)。指標を足すときは、キーが増える。
 - `head` は、選んだブランチの数字、`base` は、基準から分かれたところの数字。数字が取れないときは `null`。
   `coverage` は、実行された行の割合(%)で、小数第 1 位まで。`complexity` は、ファイルの中の関数のうち、最大の値(整数)。
   `duplication` は、ファイルのうち、ほかと重なっている行の割合(%)で、小数第 1 位まで。`lint` は、リントの指摘の数(整数)。
@@ -242,6 +244,15 @@
   として返す(ESLint は、調べたファイルを全部書くので、行がなければ `null`)。`duplication` は、行がなければ `null`。
 - `todo` の `head` と `base` は、読めない(1 MB を超える、文字でない)ときだけ `null`。追加したファイルの `base` は `0`。
 - 基準ブランチがないとき、`files` と `unavailable` は空。ブランチがないとき、`branch` と `base` は `null`。
+
+### 削除したファイルの TODO
+
+- 削除したファイルで、基準の `todo` が 1 以上のものだけ、`files` に含める。TODO の数の減りを見えるようにするための、TODO だけの例外
+  (ほかの指標は、削除したファイルに出さない)。
+- その要素は、`status` が `deleted`。`metrics.todo` は `{ "head": 0, "base": N }`、
+  ほかの指標のキーは、すべて `{ "head": null, "base": null }`。
+- 削除したファイルの言語は、`unavailable` の決め方に入れない(削除したファイルしかない言語に、取れない指標の案内を出さない)。
+- 基準の `todo` が 0 のもの、読めないもの(`null`)は、含めない。
 
 ### エラー(metrics)
 
