@@ -259,6 +259,85 @@
 | Python | 複雑度 | radon(おすすめ)、lizard | `radon cc -j . > radon.json`、`lizard --csv . > lizard.csv` |
 | TypeScript | 複雑度 | ESLint の `complexity`(おすすめ)、lizard | `npx eslint --rule '{"complexity":["warn",0]}' -f json -o eslint-report.json .`、`lizard --csv . > lizard.csv` |
 
+## `GET /api/keywords`
+
+選んだブランチの、変更したファイルにある「注意キーワード」(バグや劣化を招きやすい書き方の目印)を、数えて返す。
+基準から分かれたところの数と比べ、増減も返す。文字として読むだけで、対象のコードは動かさない(constitution I)。
+
+| クエリ | 意味 |
+| --- | --- |
+| `ref`(任意) | 見るブランチ。`/api/change-tree` と同じ決め方 |
+
+### 200(keywords)
+
+```json
+{
+  "branch": "feature/keywords",
+  "base": "main",
+  "files": [
+    {
+      "path": "lib/runner.py",
+      "language": "python",
+      "keywords": [
+        { "keyword": "eval", "category": "dynamic-exec", "head": 1, "base": 0 },
+        { "keyword": "subprocess", "category": "os-command", "head": 3, "base": 2 }
+      ]
+    }
+  ],
+  "summary": [
+    { "keyword": "eval", "category": "dynamic-exec", "head": 1, "base": 0 },
+    { "keyword": "subprocess", "category": "os-command", "head": 3, "base": 2 }
+  ],
+  "notes": { "truncated": false, "unreadableFiles": 0 }
+}
+```
+
+- `files` は、変更したファイルのうち、対応する言語(Python は `.py`、TypeScript は `.ts`、`.tsx`、`.mts`、`.cts`)で、
+  基準か選んだブランチのどちらかに、注意キーワードがあるもの。削除したファイルも含める(`head` は 0)。並びは、変更ツリーと同じ(パスの順)。
+  300 を超えるときは、パスの順の先頭から 300 のファイルだけを調べ、`notes.truncated` が `true`。鍵や認証情報のファイルは、読まず、含めない。
+- `keywords` と `summary` の要素の `head` は、選んだブランチでの出現数、`base` は、基準から分かれたところでの出現数。
+  追加したファイルの `base` は 0。どちらかが 1 以上のものだけを含める(両方 0 のものは、含めない)。
+- `keywords` は、ファイルの中の、`summary` は、`files` 全体の合計。どちらも、危険度の順(下の表の、分類の順、分類の中の順)に並べる。
+  画面に出す数の上限は、画面が決める(API は、全部返す)。
+- `keyword` は、キーワードの名前(下の表の「キーワード」)。`category` は、分類の名前。画面の説明の文は、画面に置く(API は、名前と数だけ)。
+  同じ名前のキーワードは、言語が違っても 1 つにまとめて数える。
+- 数えるのは、ソースの文字の、決まった書き方に当たった数(コメントと文字列の中も数える。`docs/機能-注意キーワード.md` に、誤検出の限りを書く)。
+  当たった文字そのもの(パスワードらしき文字列の中身など)は、返さない(constitution II)。
+- `notes.unreadableFiles` は、1 MB を超える、または、読めなかったファイルの数。そのファイルは、`files` に含めない。
+- 基準ブランチがないとき、`files` と `summary` は空。ブランチがないとき、`branch` と `base` は `null`。
+
+### エラー(keywords)
+
+| 状態 | 本文 | 条件 |
+| --- | --- | --- |
+| 400 | `{"error":"unknown-branch"}` | `ref` が一覧にない |
+| 503 | `{"error":"no-target"}` | `TARGET_REPO` がない |
+| 500 | `{"error":"git-failed"}` | git が失敗した。中身は書かない |
+
+### 注意キーワードの一覧
+
+分類は、危険度の高い順。分類の中も、高い順。キーワードの当たりは、次の書き方(Python は `py`、TypeScript は `ts`)。
+分類ごとの、危険な理由の順位づけは、`docs/機能-注意キーワード.md` に書く。
+
+| 順位 | 分類(`category`) | キーワード(`keyword`) と 当たる書き方 |
+| --- | --- | --- |
+| 1 | 動的な実行(`dynamic-exec`) | `eval`(py、ts: `eval(`)、`exec`(py: `exec(`)、`new Function`(ts: `new Function(`)、`vm.run`(ts: `vm.runIn…(`)、`__import__`(py: `__import__(`) |
+| 2 | OSコマンド(`os-command`) | `subprocess`(py: `subprocess`)、`os.system`(py: `os.system(`、`os.popen(`)、`child_process`(ts: `child_process`)、`execSync`(ts: `execSync(`、`spawnSync(`、`execFileSync(`) |
+| 3 | 逆シリアライズ(`deserialization`) | `pickle`(py: `pickle`)、`marshal`(py: `marshal.load(`、`marshal.loads(`)、`yaml.load`(py: `yaml.load(`)、`deserialize`(ts: `deserialize(`) |
+| 4 | クエリ(SQL)(`sql`) | `SELECT`(`SELECT … FROM` が同じ行にある)、`INSERT`(`INSERT INTO`)、`UPDATE`(`UPDATE … SET` が同じ行にある)、`DELETE`(`DELETE FROM`)、`execute`(py: `.execute(`、`.executemany(`、`.executescript(`。ts: `$queryRawUnsafe`、`$executeRawUnsafe`)。大文字・小文字は区別する |
+| 5 | 秘密情報らしき文字列(`secret`) | `PRIVATE KEY`(秘密鍵の見出し行)、`AKIA…`(AWS のアクセスキー ID の形)、`password =`(`password`、`passwd`、`pwd` で始まる名前に、文字列を代入)、`secret =`(`api_key`、`secret`、`token` で始まる名前に、8 文字以上の文字列を代入) |
+| 6 | 暗号・乱数(`crypto`) | `TLS検証の無効化`(py: `verify=False`。ts: `rejectUnauthorized: false`)、`md5`、`sha1`、`ECB/DES/RC4`、`random`(py: `random.random(`、`randint(`、`choice(` など。ts: `Math.random(`) |
+| 7 | 外部への通信(`network`) | `requests`(py: `requests.`)、`urllib`(py)、`socket`(py)、`fetch(`(ts)、`axios`(ts)、`WebSocket`(ts) |
+| 8 | ファイルアクセス(`file`) | `open(`(py: 組み込みの `open(`)、`shutil`(py)、`os.remove`(py: `os.remove`、`unlink`、`rmdir`、`rename`、`makedirs`)、`readFile`(ts: `readFile`、`readFileSync`)、`writeFile`(ts: `writeFile`、`appendFile`、`createWriteStream` で始まる名前)、`unlink`(ts: `unlink`、`unlinkSync`、`rmdir`、`rmSync`) |
+| 9 | DB接続(`db`) | `connect(`(`.connect(`)、`sqlite3`(py)、`psycopg`(py)、`create_engine`(py)、`createPool`(ts: `createPool`、`createConnection`)、`PrismaClient`(ts) |
+| 10 | 並行処理(`concurrency`) | `threading`(py)、`multiprocessing`(py)、`asyncio`(py)、`worker_threads`(ts: `worker_threads`、`new Worker(`)、`Promise.all`(ts: `Promise.all(`)、`setInterval`(ts: `setInterval(`) |
+| 11 | 例外処理(`exception`) | `except: pass`(py: `except` のあとに `pass` だけ)、`catch {}`(ts: 中身が空の `catch`)、`except:`(py: 型のない `except:`)、`except Exception`(py: `Exception`、`BaseException`)、`catch`(ts) |
+| 12 | キャッシュ(`cache`) | `lru_cache`(py: `lru_cache`、`functools.cache`)、`redis`(大文字・小文字を区別しない)、`memoize`(大文字・小文字を区別しない) |
+
+- 一覧の足し方: 分類かキーワードを足すのは、画面と API の同じ PR。順位は、表の順で決まる(足す位置が、危険度)。
+- 言語を足すときは、言語ごとの当たる書き方を、同じキーワードの名前の下に足す。API の形は、変わらない。
+- 1 行の中の 200 文字までしか見ない書き方がある(`SELECT … FROM`、`UPDATE … SET`)。長すぎる 1 行は、当たらないことがある。
+
 ## 決めたこと
 
 クエリの名前を `ref` にしたのは、`check:read-only` が、`branch` という文字列を、git の書き込みのサブコマンドとして止めるため
@@ -276,3 +355,8 @@ git には、パスを、`--literal-pathspecs` と `--` のあとで渡す(`*` �
 (constitution I、VI)。「使わない」指標の選びは、サーバーに覚えず、画面が、ブラウザに覚える([設定.md](設定.md))。
 結合度は、クラス図の関係から数えるので、外部のツールもレポートも要らない。複雑度の数え方は、ツールによって小さな違いがあるので、
 基準と選んだブランチは、同じツールのレポートで比べる(同じパスの順で読むので、同じリポジトリでは同じ形式になる)。
+
+注意キーワードは、ソースの文字を、決まった書き方(正規表現)で数えるだけ。コードの意味は調べない(コメントと文字列の中の当たりも数える)。
+読むのは、`/api/change-tree` の変更にあるファイルのうち、対応する言語で、鍵や認証情報でないものを、基準から分かれたところと、
+選んだブランチの先頭から、`git cat-file blob` で読んだ文字だけ(作業中のフォルダーは読まない)。1 ファイルの上限は 1 MB で、
+読む数は 300 まで。当たった文字そのものは、返さず、ログにも書かない(constitution II)。分類とキーワードの表は、対象のコードに書き込まない、コードに置いた決まった一覧(データ)。
