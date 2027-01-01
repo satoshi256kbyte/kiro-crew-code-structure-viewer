@@ -23,3 +23,13 @@
 | 低 | 変更が 300 ファイルを超えるとき、まとめが、先頭の 300 だけの数になる | `notes.truncated` で伝え、画面に出す |
 
 実装を止める指摘は、ない。
+
+## 実装のあと(T042)
+
+| 観点 | 結果 |
+| --- | --- |
+| 設計の PR #14 との食い違い | なし。`GET /api/keywords` の形、分類とキーワードの一覧は、#14 のとおり |
+| シナリオと E2E | 8 個すべてが通る(`注意キーワード/<シナリオ>`)。変更ツリーの E2E も通る |
+| 品質ゲート | format:check、lint、check:read-only(規則はゆるめていない)、typecheck、test:coverage、lint:md、build は通る。test:mutation は 86.19(しきい値 75) |
+| 計画との差 | ファイルの行の末尾に、`KeywordBadges` を足した。`HelpTip` の `metric` に、キーワードの名前を渡した(`data-metric`)。部品は変えていない |
+| 残り | #14 のマージ、`docs/機能-注意キーワード.md` の人の承認、`map-limit.ts` の片付け |
