@@ -104,6 +104,8 @@ jobs:
       # 機能のシナリオの E2E(名前はシナリオの id。docs/品質.md)。ビルドしたサーバーを起動して、ブラウザと MCP のクライアントから確かめる
       - name: サーバーと画面のビルド
         run: pnpm run build
+      - name: MCP サーバーの束のビルド
+        run: pnpm run build:mcp
       - name: Playwright のブラウザのキャッシュ
         id: playwright-cache
         uses: actions/cache@v6
@@ -178,6 +180,57 @@ jobs:
       - name: 後片付け
         if: always()
         run: docker rm --force rsv-ci || true
+
+  # Kiro Crew の道の配布物(束 1 ファイルと、npm のパッケージの形の .tgz)を作り、実際の stdio の握手とツールの呼び出しで確かめる。公開はしない
+  bundle:
+    name: bundle
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+      - name: 束とパッケージを作る
+        run: pnpm run pack:mcp
+      - name: パッケージの中身(束、README、package.json だけ)
+        run: |
+          set -eu
+          tar tzf dist/*.tgz | sort > package-files.txt
+          printf '%s\n' package/README.md package/package.json package/sabun-miru-mcp.mjs | diff - package-files.txt
+      - name: 煙の確かめ(Node 20)
+        uses: actions/setup-node@v7
+        with:
+          node-version: 20
+      - name: Node 20、束とパッケージ
+        run: |
+          set -eu
+          node scripts/smoke-mcp.mjs dist/sabun-miru-mcp.mjs
+          for package in "${PWD}"/dist/*.tgz; do node scripts/smoke-mcp.mjs "${package}"; done
+      - name: 煙の確かめ(Node 22)
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Node 22、束とパッケージ
+        run: |
+          set -eu
+          node scripts/smoke-mcp.mjs dist/sabun-miru-mcp.mjs
+          for package in "${PWD}"/dist/*.tgz; do node scripts/smoke-mcp.mjs "${package}"; done
+      - name: 煙の確かめ(Node 26)
+        uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - name: Node 26、束とパッケージ
+        run: |
+          set -eu
+          node scripts/smoke-mcp.mjs dist/sabun-miru-mcp.mjs
+          for package in "${PWD}"/dist/*.tgz; do node scripts/smoke-mcp.mjs "${package}"; done
+      - name: パッケージを残す(公開はしない)
+        uses: actions/upload-artifact@v7
+        with:
+          name: sabun-miru-mcp-package
+          path: dist/*.tgz
+          if-no-files-found: error
 
   secrets:
     name: secrets

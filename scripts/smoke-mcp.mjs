@@ -1,11 +1,46 @@
 // 配布物の煙の確かめ: 実際の stdio の握手と、ツールの呼び出しを行う。依存なし(素の Node だけ)。
-// 使い方: node scripts/smoke-mcp.mjs <sabun-miru-mcp.mjs のパス>
+// 使い方: node scripts/smoke-mcp.mjs <sabun-miru-mcp.mjs か、.tgz のパス>
+// .tgz のときは、利用者と同じく、`npx -y <.tgz>` で起動する。
 // 空のフォルダーから起動して、束が単体で動くこと(node_modules なし、ネットワークなし)を確かめる。失敗は、終了コード 1。
 import { spawn, execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync, realpathSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  readlinkSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import assert from "node:assert/strict";
+
+/** Linux で、プロセスが開いているネットワークのソケット(待ち受けも、接続も)の数。Linux 以外は null。 */
+function networkSockets(pid) {
+  try {
+    const inodes = new Set();
+    for (const fd of readdirSync(`/proc/${pid}/fd`)) {
+      try {
+        const inode = /^socket:\[(\d+)\]$/.exec(readlinkSync(`/proc/${pid}/fd/${fd}`))?.[1];
+        if (inode !== undefined) inodes.add(inode);
+      } catch {
+        // 調べている間に閉じた fd は、飛ばす
+      }
+    }
+    let count = 0;
+    for (const table of ["tcp", "tcp6", "udp", "udp6"]) {
+      for (const row of readFileSync(`/proc/net/${table}`, "utf8").split("\n").slice(1)) {
+        const columns = row.trim().split(/\s+/);
+        if (inodes.has(columns[9])) count += 1;
+      }
+    }
+    return count;
+  } catch {
+    return null;
+  }
+}
 
 const bundle = resolve(process.argv[2] ?? "dist/sabun-miru-mcp.mjs");
 const dir = realpathSync(mkdtempSync(join(tmpdir(), "sabun-miru-smoke-")));
@@ -42,9 +77,16 @@ try {
   const empty = join(dir, "empty");
   mkdirSync(empty);
 
-  const child = spawn(process.execPath, [bundle], {
+  const [command, commandArgs] = bundle.endsWith(".tgz")
+    ? ["npx", ["-y", `file:${bundle}`]]
+    : [process.execPath, [bundle]];
+  const child = spawn(command, commandArgs, {
     cwd: empty,
-    env: { PATH: process.env.PATH ?? "", SABUN_MIRU_ALLOWED_ROOTS: dir },
+    env: {
+      PATH: process.env.PATH ?? "",
+      HOME: process.env.HOME ?? "",
+      SABUN_MIRU_ALLOWED_ROOTS: dir,
+    },
     stdio: ["pipe", "pipe", "pipe"],
   });
   let stderr = "";
@@ -121,9 +163,15 @@ try {
   const none = await tool("open_sabun_miru", {});
   assert.equal(none.isError, true);
 
+  // 待ち受けも、外への通信もしない(npx 経由のときは、プロセスが違うので、調べない)
+  if (!bundle.endsWith(".tgz")) {
+    const sockets = networkSockets(child.pid);
+    assert.ok(sockets === null || sockets === 0, `ネットワークのソケットがある: ${sockets}`);
+  }
+
   child.stdin.end();
   await new Promise((ok) => child.once("exit", ok));
-  assert.equal(stderr, "", `標準エラーに出力がある: ${stderr}`);
+  if (!bundle.endsWith(".tgz")) assert.equal(stderr, "", `標準エラーに出力がある: ${stderr}`);
   console.log(`smoke ok: node ${process.version}`);
 } finally {
   rmSync(dir, { recursive: true, force: true });
