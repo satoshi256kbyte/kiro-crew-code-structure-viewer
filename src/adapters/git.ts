@@ -1,0 +1,86 @@
+// 対象のリポジトリを読む。git の起動は、ここだけ(constitution I)。読み取りのサブコマンドだけを使う。
+import { execFile } from "node:child_process";
+import type { GitPort } from "../core/ports";
+
+const MAX_OUTPUT = 256 * 1024 * 1024;
+
+interface RunResult {
+  readonly stdout: string;
+  readonly code: number;
+}
+
+/** 失敗の理由に、git の出力(ソースの中身を含みうる)を入れない(constitution II)。 */
+export class GitError extends Error {
+  constructor(subcommand: string) {
+    super(`git ${subcommand} failed`);
+    this.name = "GitError";
+  }
+}
+
+export function createGitPort(repo: string): GitPort {
+  const env: NodeJS.ProcessEnv = {
+    ...process.env,
+    GIT_OPTIONAL_LOCKS: "0",
+    GIT_TERMINAL_PROMPT: "0",
+  };
+  delete env["GIT_DIR"];
+  delete env["GIT_WORK_TREE"];
+
+  function run(args: readonly string[]): Promise<RunResult> {
+    return new Promise((resolve, reject) => {
+      // 読み取り専用で渡されたフォルダーは、持ち主が違うことがある。その場合も読めるよう、この呼び出しだけで許す
+      const full = ["--no-pager", "-c", `safe.directory=${repo}`, ...args];
+      execFile(
+        "git",
+        full,
+        { cwd: repo, env, encoding: "utf8", maxBuffer: MAX_OUTPUT },
+        (error, stdout) => {
+          if (error === null) {
+            resolve({ stdout, code: 0 });
+          } else if (typeof error.code === "number") {
+            resolve({ stdout: "", code: error.code });
+          } else {
+            reject(new GitError(args[0] ?? ""));
+          }
+        },
+      );
+    });
+  }
+
+  async function mustRun(args: readonly string[]): Promise<string> {
+    const r = await run(args);
+    if (r.code !== 0) throw new GitError(args[0] ?? "");
+    return r.stdout;
+  }
+
+  return {
+    async listBranches() {
+      const out = await mustRun([
+        "for-each-ref",
+        "--format=%(refname:short)",
+        "--sort=refname",
+        "refs/heads",
+      ]);
+      return out.split("\n").filter((line) => line !== "");
+    },
+    async currentBranch() {
+      const r = await run(["symbolic-ref", "-q", "--short", "HEAD"]);
+      return r.code === 0 ? r.stdout.trim() : null;
+    },
+    async originHead() {
+      const r = await run(["symbolic-ref", "-q", "--short", "refs/remotes/origin/HEAD"]);
+      const name = r.stdout.trim();
+      return r.code === 0 && name.startsWith("origin/") ? name.slice("origin/".length) : null;
+    },
+    async diff(base, branch) {
+      // 名前は、refs/heads/ を付けて渡す。外部の差分のコマンドと、textconv は、動かさない
+      const range = `refs/heads/${base}...refs/heads/${branch}`;
+      const common = ["diff", "--no-ext-diff", "--no-textconv", "--no-renames", "-z"];
+      const [nameStatus, numstat] = await Promise.all([
+        mustRun([...common, "--name-status", range, "--"]),
+        mustRun([...common, "--numstat", range, "--"]),
+      ]);
+      return { nameStatus, numstat };
+    },
+  };
+}

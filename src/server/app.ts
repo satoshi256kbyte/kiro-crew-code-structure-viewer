@@ -1,13 +1,18 @@
+import { serveStatic } from "@hono/node-server/serve-static";
 import { Hono } from "hono";
+import { loadChangeTree } from "../core/change-tree-service";
+import type { GitPort } from "../core/ports";
 
-const SHELL = `<!doctype html>
-<html lang="ja">
-<head><meta charset="utf-8"><title>Kiro Crew Code Structure Viewer</title></head>
-<body><h1>Kiro Crew Code Structure Viewer</h1><p>準備中</p></body>
-</html>`;
+export interface AppOptions {
+  /** 対象のリポジトリを読む口。なければ、API は 503。 */
+  readonly git?: GitPort;
+  /** 画面に出す、対象の名前。 */
+  readonly repoName?: string;
+  /** 画面のファイルの場所。なければ、画面は配らない。 */
+  readonly webRoot?: string;
+}
 
-// 画面の枠と /healthz だけを出す土台。機能は Spec Kit の順番で足す。
-export function createApp(): Hono {
+export function createApp(options: AppOptions = {}): Hono {
   const app = new Hono();
   app.use("*", async (c, next) => {
     await next();
@@ -15,6 +20,23 @@ export function createApp(): Hono {
     c.header("X-Content-Type-Options", "nosniff");
   });
   app.get("/healthz", (c) => c.json({ status: "ok" }));
-  app.get("/", (c) => c.html(SHELL));
+
+  app.get("/api/change-tree", async (c) => {
+    c.header("Cache-Control", "no-store");
+    const { git, repoName } = options;
+    if (git === undefined) return c.json({ error: "no-target" }, 503);
+    try {
+      const result = await loadChangeTree(git, repoName ?? "", c.req.query("ref"));
+      return result.ok ? c.json(result.value) : c.json({ error: result.error }, 400);
+    } catch {
+      // git の出力や、理由の文は、ソースの中身を含みうるので、返さない(constitution II)
+      return c.json({ error: "git-failed" }, 500);
+    }
+  });
+
+  if (options.webRoot !== undefined) {
+    app.get("/", serveStatic({ root: options.webRoot, path: "index.html" }));
+    app.use("/assets/*", serveStatic({ root: options.webRoot }));
+  }
   return app;
 }
