@@ -117,8 +117,8 @@ API とツールの契約は [docs/API.md](../../docs/API.md)(設計の PR #20)�
   `body` は大きさに上限)、外れたら、内容を書かずに断る。
 - **FR-016**: Kiro Crew の道に、Docker を要らない。束 1 ファイル(`sabun-miru-mcp.mjs`。画面、tree-sitter 本体、文法の wasm を含む)を、npm
   のパッケージの形(`.tgz`)にして、
-  `npx -y <URL か名前>` で起動できる。引数なしで起動し、実行中にネットワークを使わない。Node は 22.12 以上。
-- **FR-017**: CI が、束と `.tgz` を作り、空のフォルダーに入れて、Node 22 と 26 で、stdio の握手と `open_sabun_miru` の呼び出しを確かめる。公開はしない。
+  `npx -y <URL か名前>` で起動できる。引数なしで起動し、実行中にネットワークを使わない。Node は 20 以上(Node 20、22、26 で確かめる)。
+- **FR-017**: CI が、束と `.tgz` を作り、空のフォルダーに入れて、Node 20、22、26 で、stdio の握手と `open_sabun_miru` の呼び出しを確かめる。公開はしない。
 
 ### Key Entities
 

@@ -6,6 +6,7 @@ module.exports = tseslint.config(
   {
     ignores: [
       "dist/**",
+      "dist-app/**",
       "coverage/**",
       "reports/**",
       ".stryker-tmp/**",
@@ -38,6 +39,10 @@ module.exports = tseslint.config(
         console: "readonly",
         setTimeout: "readonly",
         clearTimeout: "readonly",
+        URLSearchParams: "readonly",
+        fetch: "readonly",
+        URL: "readonly",
+        Buffer: "readonly",
       },
     },
   },

@@ -24,8 +24,9 @@
     "test:mutation": "stryker run",
     "test:e2e": "playwright test",
     "build:mcp": "node scripts/build-mcp.mjs",
-    "pack:mcp": "node scripts/build-mcp.mjs && node scripts/pack-mcp.mjs",
     "smoke:mcp": "node scripts/smoke-mcp.mjs",
+    "app:package": "node scripts/build-app.mjs",
+    "smoke:app": "node scripts/smoke-app.mjs",
     "build": "vite build && esbuild src/server/index.ts --bundle --platform=node --format=esm --target=node26 --sourcemap --external:web-tree-sitter --outfile=dist/server.mjs",
     "start": "node dist/server.mjs",
     "prepare": "husky"

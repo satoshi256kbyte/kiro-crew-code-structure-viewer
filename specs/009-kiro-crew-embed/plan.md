@@ -82,7 +82,8 @@ stdio の MCP サーバー `sabun-miru-mcp`(`dist/mcp.mjs`)を足す。ツール
 | (c') 同じ束を、npm のパッケージの形(`.tgz`)にして、Release に付け、`npx -y <Release の URL>` | 項目 1 つ。手作業なし。最初の起動で、URL から取る(リポジトリは公開) | GitHub Release(公開のリポジトリ)。Release を作る人が、利用者(承認が要る) | 同上 | **主**。npm の公開を待たずに、今日から、(a) と同じ項目の形で使える |
 | (d) Docker | イメージのビルドと、`docker run` | 基本イメージ | コンテナの中 | 単体の画面(HTTP)の道として残す。Kiro Crew の道には使わない |
 
-- **中身は、(a)(c)(c') で同じ**: CI が、`sabun-miru-mcp-<版>.tgz`(`bin` は 1 つの `sabun-miru-mcp.mjs`、実行時の依存なし)を作る。
+- **中身は、(a)(c)(c') で同じ**: CI が、`satoshi256kbyte-sabun-miru-mcp-<版>.tgz`(`bin` は 1 つの `sabun-miru-mcp.mjs`、
+  実行時の依存なし)を作る。
   `dist/mcp.mjs` の作り方は、`scripts/build-mcp.mjs`。
 - **主の項目**: `{"command":"npx","args":["-y",
   "https://github.com/satoshi256kbyte/kiro-crew-code-structure-viewer/releases/download/v<版>/sabun-miru-mcp-<版>.
@@ -90,16 +91,18 @@ stdio の MCP サーバー `sabun-miru-mcp`(`dist/mcp.mjs`)を足す。ツール
   npm に公開したあとは、`"args":["-y","@satoshi256kbyte/sabun-miru-mcp"]` に置き換える(範囲つきの名前は、未使用だった。確認は、下の「npm の公開」)。
 - **束に入れるもの**: 画面の JS と CSS(HTML に埋め込む)、tree-sitter 本体と、Python、TypeScript、TSX の文法の wasm(埋め込む。約 3.5 MB)。
   wasm は、`Parser.init({ wasmBinary })` と `Language.load(bytes)` で読み、ファイルの場所を探さない。束の大きさは、約 5 MB。
-- **Node の最低の版**: Hono と `@hono/node-server` は、`>=22.12`。束は、`--target=node22` で作り、Node 22 で、
-  握手とツールの呼び出しを通して確かめる(CI は 22 と 26 の両方)。
-  リポジトリが 26 に固定しているのは、開発の版。束の利用者に、26 は求めない。Kiro Crew を動かすマシンの Node の版は、確かめられない
-  (npx を使うので、Node と npm が要る。なければ、Node を入れる手間が残る。PR の「確かめていないこと」に書く)。
+- **Node の最低の版**: 20。束は `--target=node20` で作り、Node 18.20、20.20、22.12、22.24、26 の手元の実行で、握手とツールの呼び出しが通った
+  (18 は終わった版なので、約束しない)。CI は 20、22、26 で確かめる。Hono と `@hono/node-server` の `engines`(`>=22.12`)は、HTTP を待ち受けるときの版で、
+  束は待ち受けないため、当てはまらない。リポジトリが 26 に固定しているのは、開発の版。束の利用者に、26 は求めない。
+  Kiro Crew を動かすマシンの Node の版は、確かめられない(`npx` を使うので、Node と npm が要る。なければ、Node を入れる手間が残る。PR の「確かめていないこと」に書く)。
 - **ネットワーク**: 起動のとき(npx が束を取るとき)だけ。サーバーの実行中は、待ち受けも、外への通信も、ない。(c)(ダウンロードして `node <パス>`)なら、取るのも 1 回だけ。
 - **作業フォルダー**: 起動したフォルダーと、`roots/list`(Kiro Crew が、セッションの作業フォルダーを伝えるとき)。ただし、`npx` 経由では、起動したフォルダーが、`npx`
   の作業フォルダーと同じか、確かめられない。
+- **煙の確かめが、自前のスクリプトである理由**: 一般のテストの道具(Vitest)は、開発の版(Node 26)と開発用の依存で動く。配布物の最低の版(Node 20)と、`npx` で起動した形は、
+  依存のない素の Node のスクリプトで、別のプロセスとして確かめる必要がある(constitution V の「自前の検査」の記録。`docs/品質.md`)。
 - **CI**: `bundle` ジョブ(既存の `ci` に足す)。束と `.tgz` を作り、`npm pack` の中身を確かめ、`.tgz` を、空のフォルダーに入れて(`npm install
   --ignore-scripts`、ネットワークは npm のレジストリに使わない)、
-  Node 22 と 26 で、実際の stdio の握手と `open_sabun_miru` の呼び出しを行い、作業ツリーのフィクスチャを開く。公開はしない。`.tgz` は、アーティファクトに上げる。
+  Node 20、22、26 で、実際の stdio の握手と `open_sabun_miru` の呼び出しを行い、作業ツリーのフィクスチャを開く。公開はしない。`.tgz` は、アーティファクトに上げる。
 - **Release**: `.github/workflows/release.yml`。`v*` のタグの push で、`.tgz` を作って、同じ確かめを通し、GitHub Release に付ける。タグを
   push するのは、利用者(承認が要る)。
   npm への公開は、リポジトリの変数 `NPM_PUBLISH=true` と、`NPM_TOKEN` があるときだけ、`npm publish --provenance --access public`

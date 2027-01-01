@@ -1,5 +1,7 @@
 node_modules/
 dist/
+# pnpm run app:package が作る、Kiro Crew の App のフォルダー
+dist-app/
 coverage/
 reports/
 .stryker-tmp/

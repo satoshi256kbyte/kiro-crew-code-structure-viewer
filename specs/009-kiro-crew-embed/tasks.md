@@ -43,7 +43,7 @@
 
 - [ ] T050 `scripts/build-mcp.mjs`、`package.json`(`build`、`pack:mcp`)、`.github/workflows/ci.yml` の `bundle` ジョブ、
   `release.yml`
-- [ ] T051 束を、Node 22 と 26 で、握手とツールの呼び出しで確かめる(`scripts/smoke-mcp.mjs`)
+- [ ] T051 束を、Node 20、22、26 で、握手とツールの呼び出しで確かめる(`scripts/smoke-mcp.mjs`)
 
 ## Phase 7: 文書と品質
 

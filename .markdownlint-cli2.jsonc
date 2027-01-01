@@ -1,3 +1,9 @@
 {
-  "ignores": [".kiro/**", ".specify/templates/**"]
+  "ignores": [
+    ".kiro/**",
+    ".specify/templates/**",
+    "dist/**",
+    "dist-app/**",
+    ".stryker-tmp/**"
+  ]
 }

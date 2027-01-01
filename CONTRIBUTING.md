@@ -26,9 +26,13 @@ corepack pnpm install
 | カバレッジつきのテスト | `corepack pnpm run test:coverage` |
 | ミューテーションテスト | `corepack pnpm run test:mutation` |
 | ビルド | `corepack pnpm run build` |
+| MCP サーバーの束(`dist/sabun-miru-mcp.mjs`) | `corepack pnpm run build:mcp` |
+| MCP サーバーのパッケージ(`.tgz`。公開はしない) | `corepack pnpm run pack:mcp` |
+| 配布物の煙の確かめ(Node 20 以上) | `node scripts/smoke-mcp.mjs dist/sabun-miru-mcp.mjs` |
 | E2E テスト(Playwright。ビルドしてから) | `corepack pnpm run test:e2e` |
 | Markdown の検査 | `corepack pnpm run lint:md` |
 
+Kiro Crew の枠の E2E(`test/e2e-web/Kiro Crewへの組み込み/`)は、`build:mcp` の束を、標準入出力で起動して確かめます。
 E2E は、ビルドしたサーバーを起動し、ブラウザから、機能のシナリオを確かめます。対象は、`test/fixtures/` の小さなリポジトリです。
 E2E は、アプリを 18080 で待ち受けます。同じマシンで別の作業ツリーの E2E を同時に動かすときは、`RSV_E2E_PORT_BASE` で番号をずらします。
 

@@ -1,6 +1,5 @@
 // 配布物の煙の確かめ: 実際の stdio の握手と、ツールの呼び出しを行う。依存なし(素の Node だけ)。
-// 使い方: node scripts/smoke-mcp.mjs <sabun-miru-mcp.mjs か、.tgz のパス>
-// .tgz のときは、利用者と同じく、`npx -y <.tgz>` で起動する。
+// 使い方: node scripts/smoke-mcp.mjs <sabun-miru-mcp.mjs のパス>
 // 空のフォルダーから起動して、束が単体で動くこと(node_modules なし、ネットワークなし)を確かめる。失敗は、終了コード 1。
 import { spawn, execFileSync } from "node:child_process";
 import {
@@ -77,10 +76,7 @@ try {
   const empty = join(dir, "empty");
   mkdirSync(empty);
 
-  const [command, commandArgs] = bundle.endsWith(".tgz")
-    ? ["npx", ["-y", `file:${bundle}`]]
-    : [process.execPath, [bundle]];
-  const child = spawn(command, commandArgs, {
+  const child = spawn(process.execPath, [bundle], {
     cwd: empty,
     env: {
       PATH: process.env.PATH ?? "",
@@ -163,15 +159,13 @@ try {
   const none = await tool("open_sabun_miru", {});
   assert.equal(none.isError, true);
 
-  // 待ち受けも、外への通信もしない(npx 経由のときは、プロセスが違うので、調べない)
-  if (!bundle.endsWith(".tgz")) {
-    const sockets = networkSockets(child.pid);
-    assert.ok(sockets === null || sockets === 0, `ネットワークのソケットがある: ${sockets}`);
-  }
+  // 待ち受けも、外への通信もしない
+  const sockets = networkSockets(child.pid);
+  assert.ok(sockets === null || sockets === 0, `ネットワークのソケットがある: ${sockets}`);
 
   child.stdin.end();
   await new Promise((ok) => child.once("exit", ok));
-  if (!bundle.endsWith(".tgz")) assert.equal(stderr, "", `標準エラーに出力がある: ${stderr}`);
+  assert.equal(stderr, "", `標準エラーに出力がある: ${stderr}`);
   console.log(`smoke ok: node ${process.version}`);
 } finally {
   rmSync(dir, { recursive: true, force: true });
