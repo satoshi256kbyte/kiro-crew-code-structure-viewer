@@ -101,6 +101,35 @@ describe("loadClassDiagram", () => {
       "branch:feature/x:new.py",
     ]);
   });
+  it("更新のクラスは、基準から分かれたところのメソッドと突き合わせる。追加と削除のクラスは、印なし", async () => {
+    const m = (name: string, digest = name): { name: string; digest: string } => ({ name, digest });
+    const git = fakeGit(
+      [
+        { status: "M", path: "m.py" },
+        { status: "A", path: "n.py" },
+        { status: "D", path: "d.py" },
+      ],
+      {
+        base: {
+          "m.py": src(cls("M", { digest: "1", methods: [m("a"), m("b", "1"), m("c")] })),
+          "d.py": src(cls("D", { methods: [m("x")] })),
+        },
+        branch: {
+          "m.py": src(cls("M", { digest: "2", methods: [m("a"), m("b", "2"), m("e")] })),
+          "n.py": src(cls("N", { methods: [m("y")] })),
+        },
+      },
+    );
+    const r = await loadClassDiagram(git, fakeParser, undefined);
+    if (!r.ok) throw new Error(r.error);
+    const marks = (name: string): string[] =>
+      (r.value.classes.find((c) => c.name === name)?.methods ?? []).map(
+        (x) => `${x.status}:${x.name}`,
+      );
+    expect(marks("M")).toEqual(["modified:b", "added:e", "deleted:c", "unchanged:a"]);
+    expect(marks("N")).toEqual(["unchanged:y"]);
+    expect(marks("D")).toEqual(["unchanged:x"]);
+  });
   it("継承と利用の線を返す", async () => {
     const git = fakeGit([{ status: "A", path: "a.py" }], {
       branch: { "a.py": src(cls("P"), cls("C", { bases: ["P"], uses: ["P", "Q"] }), cls("Q")) },

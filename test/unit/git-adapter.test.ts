@@ -27,6 +27,7 @@ describe("createGitPort", () => {
       "feature/classes",
       "feature/diff",
       "feature/docs",
+      "feature/methods",
       "feature/same",
       "feature/tree",
       "main",
@@ -255,6 +256,40 @@ describe("クラス図のための、ファイルの読み取り", () => {
 });
 
 describe("クラス図を、実際のリポジトリから組み立てる", () => {
+  it("feature/methods の、更新したクラスのメソッドに、追加、更新、削除の印を付ける", async () => {
+    const r = await loadClassDiagram(createGitPort(repo), createClassParser(), "feature/methods");
+    if (!r.ok) throw new Error(r.error);
+    const marks = (id: string): string[] =>
+      (r.value.classes.find((c) => c.id === id)?.methods ?? []).map((m) => `${m.status}:${m.name}`);
+    expect(marks("lib/shapes.py#Shape")).toEqual([
+      "modified:perimeter",
+      "added:new_name",
+      "added:scale",
+      "deleted:describe",
+      "deleted:old_name",
+      "unchanged:area",
+      "unchanged:second",
+      "unchanged:first",
+    ]);
+    expect(marks("lib/shapes.py#Fixed")).toEqual(["unchanged:keep"]);
+    expect(marks("lib/shapes.py#Circle")).toEqual(["unchanged:radius"]);
+    expect(marks("lib/gone.py#Gone")).toEqual(["unchanged:vanish"]);
+    expect(marks("src/labels.ts#ラベル$")).toEqual([
+      "added:新$名",
+      "modified:変わる$値",
+      "deleted:旧$名",
+      "unchanged:保つ_値",
+    ]);
+    const big = r.value.classes.find((c) => c.id === "src/big.ts#Big");
+    expect(big?.methods).toHaveLength(20);
+    expect(marks("src/big.ts#Big").slice(0, 3)).toEqual([
+      "modified:m21",
+      "modified:m22",
+      "unchanged:m01",
+    ]);
+    expect(big?.moreMethods).toBe(2);
+    expect(JSON.stringify(r.value)).not.toContain("return");
+  });
   it("feature/classes の、変更したクラスと、1 段の変更のないクラスと、関係を返す", async () => {
     const r = await loadClassDiagram(createGitPort(repo), createClassParser(), "feature/classes");
     if (!r.ok) throw new Error(r.error);
@@ -270,7 +305,10 @@ describe("クラス図を、実際のリポジトリから組み立てる", () =
       ["src/symbols.ts#注文$項目", "class", "added"],
       ["src/store.ts#Store", "interface", "unchanged"],
     ]);
-    expect(v.classes.find((c) => c.name === "Dog")?.methods).toEqual(["bark", "fetch"]);
+    expect(v.classes.find((c) => c.name === "Dog")?.methods).toEqual([
+      { name: "fetch", status: "added" },
+      { name: "bark", status: "unchanged" },
+    ]);
     expect(v.relations).toEqual([
       { kind: "inherits", from: "lib/animals.py#Dog", to: "lib/animals.py#Animal" },
       { kind: "uses", from: "lib/animals.py#Dog", to: "lib/animals.py#Puppy" },

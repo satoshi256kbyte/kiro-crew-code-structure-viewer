@@ -47,7 +47,7 @@ describe("Python", () => {
     expect(dog).toMatchObject({
       kind: "class",
       bases: ["Animal", "Base", "Generic"],
-      methods: ["bark", "make"],
+      methods: [{ name: "bark" }, { name: "make" }],
     });
     expect(dog?.uses).toEqual(
       expect.arrayContaining(["Animal", "Base", "Label", "Cat", "Bone", "Toy"]),
@@ -55,14 +55,14 @@ describe("Python", () => {
     expect(dog?.uses).not.toContain("Dog");
     expect(dog?.uses).not.toContain("bark");
     expect(classes.map((c) => c.name)).toEqual(["Dog", "Inner"]);
-    expect(classes[1]).toMatchObject({ bases: [], methods: ["deep"] });
+    expect(classes[1]).toMatchObject({ bases: [], methods: [{ name: "deep" }] });
   });
   it("関数だけのファイルは、クラスなし", async () => {
     expect(await parse("a.py", "def f():\n    return 1\n")).toEqual([]);
   });
   it("日本語の名前を、そのまま読む", async () => {
     const [c] = await parse("a.py", "class 犬(動物):\n    def 吠える(self): pass\n");
-    expect(c).toMatchObject({ name: "犬", bases: ["動物"], methods: ["吠える"] });
+    expect(c).toMatchObject({ name: "犬", bases: ["動物"], methods: [{ name: "吠える" }] });
   });
   it("形が崩れていても、読めたクラスは返す。何も読めなければ null", async () => {
     const half = await parse("a.py", "class Ok:\n    pass\n\ndef broken(:\n");
@@ -92,20 +92,20 @@ describe("TypeScript", () => {
       ["Order", "class"],
       ["注文$項目", "class"],
     ]);
-    expect(classes[0]).toMatchObject({ bases: ["Base", "Other"], methods: ["pay"] });
+    expect(classes[0]).toMatchObject({ bases: ["Base", "Other"], methods: [{ name: "pay" }] });
     const order = classes[1];
     expect(order?.bases).toEqual(["Parent", "Payable", "Closable"]);
-    expect(order?.methods).toEqual(["constructor", "pay", "cancel"]);
+    expect(order?.methods.map((x) => x.name)).toEqual(["constructor", "pay", "cancel"]);
     expect(order?.uses).toEqual(expect.arrayContaining(["Store", "Receipt", "Parent", "Payable"]));
     expect(order?.uses).not.toContain("Order");
-    expect(classes[2]).toMatchObject({ bases: [], methods: ["合計$値"] });
+    expect(classes[2]).toMatchObject({ bases: [], methods: [{ name: "合計$値" }] });
   });
   it(".tsx も読む", async () => {
     const [c] = await parse(
       "a.tsx",
       "export class View extends Base { render() { return <div />; } }\n",
     );
-    expect(c).toMatchObject({ name: "View", bases: ["Base"], methods: ["render"] });
+    expect(c).toMatchObject({ name: "View", bases: ["Base"], methods: [{ name: "render" }] });
   });
   it("クラスの文字が同じなら digest は同じ。1 文字違えば変わる。ファイルの外の変更には影響されない", async () => {
     const [a] = await parse("a.ts", "class A { m() { return 1; } }\n");
@@ -135,5 +135,65 @@ describe("TypeScript", () => {
     ]);
     expect(py.map((c) => c.name)).toEqual(["P"]);
     expect(ts.map((c) => c.name)).toEqual(["T"]);
+  });
+
+  describe("メソッドの文字(digest)", () => {
+    const digests = async (path: string, source: string): Promise<Map<string, string>> => {
+      const [c] = await parse(path, source);
+      return new Map((c?.methods ?? []).map((x) => [x.name, x.digest]));
+    };
+    it("Python: メソッドの文字が同じなら同じ。1 文字でも、空白でも、違えば変わる。ほかのメソッドには、影響しない", async () => {
+      const a = await digests(
+        "a.py",
+        "class A:\n    def f(self):\n        return 1\n\n    def g(self):\n        pass\n",
+      );
+      const b = await digests(
+        "a.py",
+        "class A:\n    def g(self):\n        pass\n\n    def f(self):\n        return 1\n",
+      );
+      expect(b.get("f")).toBe(a.get("f"));
+      expect(b.get("g")).toBe(a.get("g"));
+      const c = await digests(
+        "a.py",
+        "class A:\n    def f(self):\n        return 2\n\n    def g(self):\n        pass\n",
+      );
+      expect(c.get("f")).not.toBe(a.get("f"));
+      expect(c.get("g")).toBe(a.get("g"));
+      const d = await digests(
+        "a.py",
+        "class A:\n    def f(self):\n        return  1\n\n    def g(self):\n        pass\n",
+      );
+      expect(d.get("f")).not.toBe(a.get("f"));
+      expect(a.get("f")).toMatch(/^[0-9a-f]{64}$/);
+    });
+    it("Python: デコレーターの変更も、メソッドの変更", async () => {
+      const a = await digests("a.py", "class A:\n    def f(self):\n        pass\n");
+      const b = await digests(
+        "a.py",
+        "class A:\n    @staticmethod\n    def f(self):\n        pass\n",
+      );
+      expect(b.get("f")).not.toBe(a.get("f"));
+    });
+    it("TypeScript: 本体、シグネチャの変更で変わる。インターフェースのメソッドも同じ", async () => {
+      const a = await digests("a.ts", "export class A {\n  f(): number {\n    return 1;\n  }\n}\n");
+      const b = await digests("a.ts", "export class A {\n  f(): number {\n    return 2;\n  }\n}\n");
+      const c = await digests(
+        "a.ts",
+        "export class A {\n  f(x: number): number {\n    return 1;\n  }\n}\n",
+      );
+      expect(b.get("f")).not.toBe(a.get("f"));
+      expect(c.get("f")).not.toBe(a.get("f"));
+      const i1 = await digests("a.ts", "export interface I { f(): void }\n");
+      const i2 = await digests("a.ts", "export interface I { f(): number }\n");
+      expect(i1.get("f")).not.toBe(i2.get("f"));
+    });
+    it("TypeScript: オーバーロードは、書かれた順に並ぶ(同じ名前が、そのまま並ぶ)", async () => {
+      const [c] = await parse(
+        "a.ts",
+        "export class A {\n  f(x: string): void;\n  f(x: number): void;\n  f(x: any): void {}\n}\n",
+      );
+      expect(c?.methods.map((x) => x.name)).toEqual(["f", "f", "f"]);
+      expect(new Set(c?.methods.map((x) => x.digest)).size).toBe(3);
+    });
   });
 });

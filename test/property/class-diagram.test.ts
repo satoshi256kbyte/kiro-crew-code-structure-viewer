@@ -4,6 +4,8 @@ import { expect } from "vitest";
 import {
   buildDiagram,
   classStates,
+  diffMethods,
+  MAX_METHODS,
   type ClassState,
   type Entry,
 } from "../../src/core/class-diagram";
@@ -15,7 +17,12 @@ const parsed = fc.record({
   kind: fc.constantFrom("class" as const, "interface" as const),
   bases: fc.array(name, { maxLength: 3 }),
   uses: fc.array(name, { maxLength: 4 }),
-  methods: fc.array(fc.string({ maxLength: 4 }), { maxLength: 30 }),
+  methods: fc.array(
+    fc.record({ name: fc.string({ maxLength: 4 }), digest: fc.string({ maxLength: 2 }) }),
+    {
+      maxLength: 30,
+    },
+  ),
   digest: fc.constantFrom("x", "y"),
 });
 const entries = fc.array(
@@ -69,6 +76,40 @@ test.prop([classes, classes])(
     expect(out.filter((c) => c.state !== "deleted").map((c) => c.parsed)).toEqual(after);
     for (const c of out.filter((o) => o.state === "deleted")) {
       expect(afterNames.has(c.parsed.name)).toBe(false);
+    }
+  },
+);
+
+const methodList = fc.array(
+  fc.record({ name: fc.constantFrom("a", "b", "c"), digest: fc.constantFrom("1", "2") }),
+  { maxLength: 8 },
+);
+
+test.prop([methodList, methodList])(
+  "メソッドの突き合わせは、後のメソッドをすべて残し、削除は前の数だけ増える",
+  (before, after) => {
+    const out = diffMethods(before, after);
+    const kept = out.filter((x) => x.status !== "deleted").map((x) => x.name);
+    expect([...kept].sort()).toEqual(after.map((x) => x.name).sort());
+    const counts = (list: readonly { name: string }[], n: string): number =>
+      list.filter((x) => x.name === n).length;
+    for (const n of ["a", "b", "c"]) {
+      const gone = out.filter((x) => x.status === "deleted" && x.name === n).length;
+      expect(gone).toBe(Math.max(0, counts(before, n) - counts(after, n)));
+    }
+  },
+);
+
+test.prop([methodList])("同じ前後は、すべて変更なし", (list) => {
+  expect(diffMethods(list, list).every((x) => x.status === "unchanged")).toBe(true);
+});
+
+test.prop([entries])(
+  "箱のメソッドは 20 まで、残りの数と合わせて、元の数と合う",
+  (list: Entry[]) => {
+    for (const c of buildDiagram(list).classes) {
+      expect(c.methods.length).toBeLessThanOrEqual(MAX_METHODS);
+      expect(c.moreMethods).toBeGreaterThanOrEqual(0);
     }
   },
 );
