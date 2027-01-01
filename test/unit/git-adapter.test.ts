@@ -25,6 +25,7 @@ describe("createGitPort", () => {
   it("手元のブランチを、名前の順に返す", async () => {
     expect(await createGitPort(repo).listBranches()).toEqual([
       "feature/classes",
+      "feature/coupling",
       "feature/diff",
       "feature/docs",
       "feature/methods",
@@ -249,6 +250,26 @@ describe("クラス図のための、ファイルの読み取り", () => {
     expect(await port.findClassFiles("feature/classes", [])).toEqual([]);
     expect(await port.findClassFiles("feature/classes", ["Or.er"])).toEqual([]);
   });
+  it("findBaseClassFiles: 基準から分かれたところで探す。ブランチにだけあるクラスは、当たらない", async () => {
+    const port = createGitPort(repo);
+    expect(await port.findBaseClassFiles("main", "feature/coupling", ["DepA", "Grow"])).toEqual([
+      "src/cp/deps.ts",
+      "src/cp/grow.ts",
+    ]);
+    expect(await port.findClassFiles("feature/coupling", ["Brand"])).toEqual(["src/cp/brand.ts"]);
+    expect(await port.findBaseClassFiles("main", "feature/coupling", ["Brand"])).toEqual([]);
+    expect(await port.findBaseClassFiles("main", "feature/coupling", ["Gone"])).toEqual([
+      "lib/gone.py",
+      "src/cp/gone.ts",
+    ]);
+  });
+  it("findBaseClassFiles: 名前がなければ空。名前の一部と、正規表現の記号は当たらない。分かれたところがなければ空", async () => {
+    const port = createGitPort(repo);
+    expect(await port.findBaseClassFiles("main", "feature/coupling", [])).toEqual([]);
+    expect(await port.findBaseClassFiles("main", "feature/coupling", ["Dep"])).toEqual([]);
+    expect(await port.findBaseClassFiles("main", "feature/coupling", ["Dep."])).toEqual([]);
+    expect(await port.findBaseClassFiles("main", "nope", ["DepA"])).toEqual([]);
+  });
   it("findClassFiles: git が失敗したら、中身を含まないエラーにする", async () => {
     await expect(createGitPort(repo).findClassFiles("nope", ["A"])).rejects.toThrow(
       /^git grep failed$/,
@@ -341,6 +362,33 @@ describe("クラス図を、実際のリポジトリから組み立てる", () =
     const r = await loadClassDiagram(createGitPort(big), createClassParser(), "feature/many");
     const elapsed = performance.now() - started;
     expect(r).toMatchObject({ ok: true, value: { notes: { truncated: true } } });
+    expect(elapsed).toBeLessThan(3000);
+  });
+  it("100 ファイルの更新を、基準の結合度も含めて、3 秒以内に図にする(結合度の変化 SC-003)", async () => {
+    const big = join(root, "big-base");
+    buildChangeTreeRepo(big);
+    const source = (i: number, extra: string): string =>
+      i % 2 === 0
+        ? `class C${String(i)}(C${String(i + 1)}):\n    def m(self): return Store()\n${extra}`
+        : `export class C${String(i)} extends C${String(i + 1)} { m(): void {} ${extra} }\n`;
+    const file = (i: number): string => `many/c${String(i)}.${i % 2 === 0 ? "py" : "ts"}`;
+    git(big, "checkout", "-q", "main");
+    mkdirSync(join(big, "many"));
+    for (let i = 0; i < 100; i += 1) writeFileSync(join(big, file(i)), source(i, "").repeat(20));
+    git(big, "add", "-A");
+    git(big, "commit", "-q", "-m", "many base");
+    git(big, "checkout", "-q", "-b", "feature/many-base");
+    for (let i = 0; i < 100; i += 1) {
+      const extra = i % 2 === 0 ? "    def n(self): return Store()\n" : "n(): void {}";
+      writeFileSync(join(big, file(i)), source(i, extra).repeat(20));
+    }
+    git(big, "add", "-A");
+    git(big, "commit", "-q", "-m", "many head");
+    const started = performance.now();
+    const r = await loadClassDiagram(createGitPort(big), createClassParser(), "feature/many-base");
+    const elapsed = performance.now() - started;
+    expect(r).toMatchObject({ ok: true, value: { notes: { truncated: true } } });
+    if (r.ok) expect(r.value.classes.some((c) => c.baseCoupling !== null)).toBe(true);
     expect(elapsed).toBeLessThan(3000);
   });
 });

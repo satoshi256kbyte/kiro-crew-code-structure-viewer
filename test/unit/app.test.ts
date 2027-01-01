@@ -26,6 +26,7 @@ const git: GitPort = {
   readBranchFile: () => Promise.resolve(null),
   readBaseFile: () => Promise.resolve(null),
   findClassFiles: () => Promise.resolve([]),
+  findBaseClassFiles: () => Promise.resolve([]),
   diff: () => Promise.resolve({ nameStatus: "A\0a.txt\0", numstat: "1\t0\ta.txt\0" }),
   fileDiff: () => Promise.resolve("@@ -0,0 +1 @@\n+x\n"),
 };
@@ -212,6 +213,7 @@ describe("GET /api/class-diagram", () => {
           methods: [{ name: "m", status: "unchanged" }],
           moreMethods: 0,
           coupling: 0,
+          baseCoupling: null,
         },
       ],
       relations: [],

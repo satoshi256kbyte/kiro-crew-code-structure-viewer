@@ -76,3 +76,33 @@ export function formatDiff(id: MetricId, diff: number): string {
   const sign = diff > 0 ? "+" : diff < 0 ? "-" : "±";
   return `${sign}${String(Math.abs(diff))}${id === "coverage" ? "pt" : ""}`;
 }
+
+/** 結合度の、基準からの変化の見せ方。基準がない(null)、または数えられないときは null。 */
+export function couplingChange(
+  head: number,
+  base: number | null,
+): { mark: string; spoken: string } | null {
+  const diff = diffOf("coupling", head, base);
+  if (diff === null) return null;
+  if (diff > 0) return { mark: `▲${String(diff)}`, spoken: `基準より ${String(diff)} 増えた` };
+  if (diff < 0) return { mark: `▼${String(-diff)}`, spoken: `基準より ${String(-diff)} 減った` };
+  return { mark: "±0", spoken: "基準と同じ" };
+}
+
+/**
+ * ファイルごとの結合度。head は、そのファイルのクラスの結合度の最大。base は、基準の結合度があるクラスの最大(なければ null)。
+ * 結合度が null のクラス(変更のないファイルから足したクラス)は入れない。
+ */
+export function fileCouplings(
+  classes: readonly { path: string; coupling: number | null; baseCoupling: number | null }[],
+): Map<string, { head: number; base: number | null }> {
+  const out = new Map<string, { head: number; base: number | null }>();
+  for (const c of classes) {
+    if (c.coupling === null) continue;
+    const known = out.get(c.path);
+    const base =
+      c.baseCoupling === null ? (known?.base ?? null) : Math.max(c.baseCoupling, known?.base ?? 0);
+    out.set(c.path, { head: Math.max(c.coupling, known?.head ?? 0), base });
+  }
+  return out;
+}

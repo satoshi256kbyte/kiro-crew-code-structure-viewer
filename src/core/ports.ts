@@ -23,6 +23,11 @@ export interface GitPort {
    * 名前は、識別子の形のものだけを渡す(src/core/class-diagram.ts が守る)。
    */
   findClassFiles(branch: string, names: readonly string[]): Promise<string[]>;
+  /**
+   * `findClassFiles` の、基準から分かれたところの版。ブランチとの分かれたところがなければ空。
+   * 名前は、識別子の形のものだけを渡す(src/core/class-diagram.ts が守る)。
+   */
+  findBaseClassFiles(base: string, branch: string, names: readonly string[]): Promise<string[]>;
 }
 
 export type ClassKind = "class" | "interface";

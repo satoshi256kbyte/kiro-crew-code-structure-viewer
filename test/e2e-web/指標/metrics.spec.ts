@@ -76,8 +76,9 @@ test("指標/基準が不明", async ({ page }) => {
 test("指標/結合度をクラスの箱に出す", async ({ page }) => {
   await open(page);
   const coupling = (id: string): Locator => box(page, id).locator("g.coupling");
-  await expect(coupling("lib/calc.py#Calculator")).toContainText("結合度 2");
-  await expect(coupling("lib/calc.py#Calculator").locator("text")).toHaveCSS("fill", GREEN);
+  // 基準の Calculator は、ほかのクラスを使っていない(0)。増えたので、目安(緑)より変化(赤)を優先する(結合度の変化)
+  await expect(coupling("lib/calc.py#Calculator")).toContainText("結合度 2 ▲2");
+  await expect(coupling("lib/calc.py#Calculator").locator("text")).toHaveCSS("fill", RED);
   await expect(coupling("src/hub.ts#Hub")).toContainText("結合度 6");
   await expect(coupling("src/hub.ts#Hub").locator("text")).toHaveCSS("fill", YELLOW);
   await expect(coupling("src/hub.ts#Mega")).toContainText("結合度 10");
@@ -131,7 +132,8 @@ test("指標/ファイルの表", async ({ page }) => {
   await expect(calc.locator("td").nth(1)).toHaveText("85% (基準 60%、+25pt)");
   await expect(calc.locator("td").nth(1).locator("[data-tone]")).toHaveCSS("color", GREEN);
   await expect(calc.locator("td").nth(2)).toHaveText("12 (基準 3、+9)");
-  await expect(calc.locator("td").nth(3)).toHaveText("2");
+  // 基準の Calculator は 0。増えたので、差が付く(結合度の変化)
+  await expect(calc.locator("td").nth(3)).toHaveText("2 ▲2");
   const extra = t.locator('tr[data-file="lib/extra.py"]');
   await expect(extra.locator("td").nth(1)).toHaveText("70% (基準: 不明)");
   await expect(extra.locator("td").nth(2)).toHaveText("不明");

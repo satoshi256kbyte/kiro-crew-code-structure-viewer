@@ -37,6 +37,8 @@ export interface DiagramClass {
   readonly moreMethods: number;
   /** 結合度。そのクラスから出る線(継承と利用)の、重ならない相手の数。変更のないファイルから足したクラスは null。 */
   readonly coupling: number | null;
+  /** 基準から分かれたところの、同じ id のクラスの結合度。基準にない(追加、削除、外部)ときと、数えられないときは null。 */
+  readonly baseCoupling: number | null;
 }
 
 export interface Relation {
@@ -157,11 +159,11 @@ export function lookupNames(entries: readonly Entry[]): string[] {
   return [...names].slice(0, MAX_LOOKUP_NAMES);
 }
 
-/** 図の箱と線を作る。クラスは 200 まで。超えたら、先頭から残し、残ったクラスの間の線だけを返す。 */
-export function buildDiagram(entries: readonly Entry[]): {
-  classes: DiagramClass[];
+/** 図の箱と線の元になる、id と、線と、クラスごとの重ならない相手。 */
+function linkEntries(entries: readonly Entry[]): {
+  idOf: Map<Entry, string>;
   relations: Relation[];
-  truncated: boolean;
+  partners: Map<Entry, Set<Entry>>;
 } {
   const seen = new Map<string, number>();
   const ids = entries.map((e) => {
@@ -200,14 +202,46 @@ export function buildDiagram(entries: readonly Entry[]): {
     for (const name of e.parsed.bases) add("inherits", e, name);
     for (const name of e.parsed.uses) add("uses", e, name);
   }
+  return { idOf, relations, partners };
+}
+
+/**
+ * 基準から分かれたところの、クラスの集まりから、id ごとの結合度を返す(数え方は、選んだブランチと同じ)。
+ * 変更のないファイルから足したクラス(外部)は、表に入れない。200 を超える省きは、当てはめない。
+ */
+export function baseCouplings(entries: readonly Entry[]): Map<string, number> {
+  const { idOf, partners } = linkEntries(entries);
+  const out = new Map<string, number>();
+  for (const e of entries) {
+    if (!e.external) out.set(idOf.get(e) ?? "", partners.get(e)?.size ?? 0);
+  }
+  return out;
+}
+
+/**
+ * 図の箱と線を作る。クラスは 200 まで。超えたら、先頭から残し、残ったクラスの間の線だけを返す。
+ * 基準の集まりを渡すと、更新と変更なしのクラスに、基準の結合度(同じ id のもの)を付ける。
+ */
+export function buildDiagram(
+  entries: readonly Entry[],
+  baseEntries: readonly Entry[] = [],
+): {
+  classes: DiagramClass[];
+  relations: Relation[];
+  truncated: boolean;
+} {
+  const { idOf, relations, partners } = linkEntries(entries);
+  const baseTable = baseCouplings(baseEntries);
 
   const kept = entries.slice(0, MAX_CLASSES);
   const keptIds = new Set(kept.map((e) => idOf.get(e)));
   return {
     classes: kept.map((e) => {
       const methods = boxMethods(e);
+      const id = idOf.get(e) ?? "";
+      const comparable = !e.external && (e.state === "modified" || e.state === "unchanged");
       return {
-        id: idOf.get(e) ?? "",
+        id,
         name: e.parsed.name,
         kind: e.parsed.kind,
         path: e.path,
@@ -216,6 +250,7 @@ export function buildDiagram(entries: readonly Entry[]): {
         methods: methods.slice(0, MAX_METHODS),
         moreMethods: Math.max(0, methods.length - MAX_METHODS),
         coupling: e.external ? null : (partners.get(e)?.size ?? 0),
+        baseCoupling: comparable ? (baseTable.get(id) ?? null) : null,
       };
     }),
     relations: relations.filter((r) => keptIds.has(r.from) && keptIds.has(r.to)),

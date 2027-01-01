@@ -125,3 +125,33 @@ test.prop([entries])(
     }
   },
 );
+
+test.prop([entries])(
+  "基準が今と同じなら、更新と変更なしのクラスの基準の結合度は、結合度と同じ",
+  (raw) => {
+    // 追加と削除は、相手の選び方が変わるので、ここでは更新と変更なしだけにする
+    const list = raw.map((e) => ({
+      ...e,
+      external: false,
+      state: e.state === "modified" ? ("modified" as const) : ("unchanged" as const),
+    }));
+    const base = list.map((e) => ({ ...e, state: "unchanged" as const }));
+    for (const c of buildDiagram(list, base).classes) expect(c.baseCoupling).toBe(c.coupling);
+  },
+);
+
+test.prop([entries, entries])(
+  "基準の集まりは、coupling、線、省きを変えない。baseCoupling は 0 以上の整数か null",
+  (list, base) => {
+    const without = buildDiagram(list);
+    const withBase = buildDiagram(list, base);
+    expect(withBase.relations).toEqual(without.relations);
+    expect(withBase.truncated).toBe(without.truncated);
+    expect(withBase.classes.map((c) => c.coupling)).toEqual(without.classes.map((c) => c.coupling));
+    for (const c of withBase.classes) {
+      expect(
+        c.baseCoupling === null || (Number.isInteger(c.baseCoupling) && c.baseCoupling >= 0),
+      ).toBe(true);
+    }
+  },
+);

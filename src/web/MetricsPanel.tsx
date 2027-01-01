@@ -1,7 +1,15 @@
 // 指標のファイルの表と、取れない指標の案内。文字は、Preact が文字として入れる(constitution II)。
 import { useState } from "preact/hooks";
 import type { ClassDiagramResponse } from "../core/class-diagram-service";
-import { FILE_METRICS, LANGUAGES, type FileMetricId, type Language } from "../core/metrics";
+import {
+  couplingChange,
+  FILE_METRICS,
+  fileCouplings,
+  judge,
+  LANGUAGES,
+  type FileMetricId,
+  type Language,
+} from "../core/metrics";
 import {
   hiddenKey,
   hide,
@@ -157,16 +165,23 @@ function HiddenList({
   );
 }
 
-/** クラス図のクラスのうち、ファイルごとの、いちばん高い結合度。 */
+/** クラス図のクラスのうち、ファイルごとの、いちばん高い結合度と、基準の値。 */
 function couplingByFile(
   diagram: ApiState<ClassDiagramResponse>,
-): ReadonlyMap<string, number> | null {
-  if (diagram.kind !== "ready") return null;
-  const out = new Map<string, number>();
-  for (const c of diagram.data.classes) {
-    if (c.coupling !== null) out.set(c.path, Math.max(c.coupling, out.get(c.path) ?? 0));
-  }
-  return out;
+): ReadonlyMap<string, { head: number; base: number | null }> | null {
+  return diagram.kind === "ready" ? fileCouplings(diagram.data.classes) : null;
+}
+
+function CouplingCell({ value }: { value: { head: number; base: number | null } | undefined }) {
+  if (value === undefined) return <td />;
+  const change = couplingChange(value.head, value.base);
+  return (
+    <td>
+      <span class="cell-value" data-tone={judge("coupling", value.head, value.base)}>
+        {change === null ? String(value.head) : `${String(value.head)} ${change.mark}`}
+      </span>
+    </td>
+  );
 }
 
 function MetricTable({
@@ -211,7 +226,7 @@ function MetricTable({
                 </td>
               );
             })}
-            <td>{coupling?.get(file.path) ?? ""}</td>
+            <CouplingCell value={coupling?.get(file.path)} />
           </tr>
         ))}
       </tbody>
