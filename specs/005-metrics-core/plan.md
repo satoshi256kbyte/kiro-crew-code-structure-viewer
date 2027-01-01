@@ -20,7 +20,7 @@
 - `src/adapters/work-tree.ts`: `WorkTreePort` の実装(リポジトリの中の普通のファイルだけ。シンボリックリンクで外へ出ない。大きさの上限)
 - `src/core/class-diagram.ts`: `DiagramClass.coupling`(出る線の、重ならない相手の数。変更のないファイルから足したクラスは `null`)
 - `src/server/app.ts`、`main.ts`: `GET /api/metrics`、`WorkTreePort` の受け渡し
-- `src/web/`: `MetricBadges.tsx`(バッジ)、`MetricsPanel.tsx`(表と案内)、`HelpTip.tsx`(説明の部品。「図の見方」と共通)、
+- `src/web/`: `MetricBadges.tsx`(バッジ)、`MetricsPanel.tsx`(表と案内)、`HelpTip.tsx`(説明の部品。「図の見方」は、そのまま)、
   `metric-text.ts`(説明の文と、案内するツール)、
   `ChangeTree.tsx`(行の並びとバッジ)、`ClassDiagram.tsx`(箱の結合度。読み込みを、`ChangeTree` へ持ち上げる)、`style.css`
 
