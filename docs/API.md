@@ -195,7 +195,8 @@
 
 ## `GET /api/metrics`
 
-選んだブランチの、変更したファイルの、カバレッジと複雑度を返す。既存のレポートを読むだけで、テストもツールも動かさない(constitution I、III)。
+選んだブランチの、変更したファイルの、カバレッジ、複雑度、重複コード、リント、TODO を返す。
+カバレッジ、複雑度、重複コード、リントは、既存のレポートを読むだけで、テストもツールも動かさない(constitution I、III)。TODO は、git から読んだ文字を数える。
 結合度は、ここではなく、`/api/class-diagram` の `coupling` で返す。
 
 | クエリ | 意味 |
@@ -212,9 +213,13 @@
     {
       "path": "lib/calc.py",
       "language": "python",
+      "status": "modified",
       "metrics": {
         "coverage": { "head": 85.0, "base": 60.0 },
-        "complexity": { "head": 12, "base": 3 }
+        "complexity": { "head": 12, "base": 3 },
+        "duplication": { "head": 6.2, "base": 4.8 },
+        "lint": { "head": 3, "base": 5 },
+        "todo": { "head": 2, "base": 0 }
       }
     }
   ],
@@ -224,14 +229,30 @@
 ```
 
 - `files` は、変更したファイルのうち、対応する言語(Python は `.py`、TypeScript は `.ts`、`.tsx`、`.mts`、`.cts`)で、削除でないもの。
+  例外として、削除したファイルのうち、基準の `todo` が 1 以上のものも含める(下の「削除したファイルの TODO」)。
   並びは、変更ツリーと同じ(パスの順)。300 を超えるときは、先頭から 300 を返し、`notes.truncated` が `true`。秘密のファイルは含めない。
-- `language` は `python`、`typescript`。`metrics` のキーは指標の名前(`coverage`、`complexity`)。指標を足すときは、キーが増える。
+- `status` は `added`、`modified`、`deleted`(変更ツリーと同じ)。`language` は `python`、`typescript`。`metrics` のキーは指標の名前(`coverage`、`complexity`、`duplication`、`lint`、`todo`)。指標を足すときは、キーが増える。
 - `head` は、選んだブランチの数字、`base` は、基準から分かれたところの数字。数字が取れないときは `null`。
   `coverage` は、実行された行の割合(%)で、小数第 1 位まで。`complexity` は、ファイルの中の関数のうち、最大の値(整数)。
+  `duplication` は、ファイルのうち、ほかと重なっている行の割合(%)で、小数第 1 位まで。`lint` は、リントの指摘の数(整数)。
+  `todo` は、`TODO`、`FIXME`、`HACK`、`XXX` の出てきた数(整数。下の「TODO の数え方」)。
 - `unavailable` は、変更したファイル(`files`)がある言語のうち、選んだブランチのレポートが 1 つも読めなかった、言語と指標の組。
-  言語は `python`、`typescript` の順、指標は `coverage`、`complexity` の順。`unavailable` にある組の `head` は、すべて `null`
+  言語は `python`、`typescript` の順、指標は `coverage`、`complexity`、`duplication`、`lint` の順(`todo` は、レポートを読まないので、入らない)。
+  `unavailable` にある組の `head` は、すべて `null`
   (画面は「未取得」と出す)。`unavailable` になく `head` が `null` のときは、レポートにそのファイルがない(画面は「不明」と出す)。
+- `lint` は、レポートに、そのファイルの行がなくても、レポートが読めていて、ツールが、指摘のあるファイルだけを書く形式(ruff)のときは、`0`
+  として返す(ESLint は、調べたファイルを全部書くので、行がなければ `null`)。`duplication` は、行がなければ `null`。
+- `todo` の `head` と `base` は、読めない(1 MB を超える、文字でない)ときだけ `null`。追加したファイルの `base` は `0`。
 - 基準ブランチがないとき、`files` と `unavailable` は空。ブランチがないとき、`branch` と `base` は `null`。
+
+### 削除したファイルの TODO
+
+- 削除したファイルで、基準の `todo` が 1 以上のものだけ、`files` に含める。TODO の数の減りを見えるようにするための、TODO だけの例外
+  (ほかの指標は、削除したファイルに出さない)。
+- その要素は、`status` が `deleted`。`metrics.todo` は `{ "head": 0, "base": N }`、
+  ほかの指標のキーは、すべて `{ "head": null, "base": null }`。
+- 削除したファイルの言語は、`unavailable` の決め方に入れない(削除したファイルしかない言語に、取れない指標の案内を出さない)。
+- 基準の `todo` が 0 のもの、読めないもの(`null`)は、含めない。
 
 ### エラー(metrics)
 
@@ -257,11 +278,21 @@
 | Python | 複雑度 | `radon.json`、`reports/radon.json`、`lizard.csv`、`reports/lizard.csv` | radon の JSON(`radon cc -j`)、lizard の CSV(`lizard --csv`) |
 | TypeScript | カバレッジ | `coverage/lcov.info`、`lcov.info`、`coverage/cobertura-coverage.xml` | lcov、Cobertura の XML |
 | TypeScript | 複雑度 | `eslint-report.json`、`eslint.json`、`reports/eslint.json`、`lizard.csv`、`reports/lizard.csv` | ESLint の JSON(`complexity` の規則のメッセージ)、lizard の CSV |
+| Python、TypeScript | 重複コード | `jscpd-report.json`、`reports/jscpd-report.json`、`report/jscpd-report.json` | jscpd の JSON(`statistics` の、ファイルごとの `percentage`) |
+| Python | リント | `ruff.json`、`reports/ruff.json` | ruff の JSON(`ruff check --output-format json`) |
+| TypeScript | リント | `eslint-lint.json`、`reports/eslint-lint.json`、`eslint.json`、`reports/eslint.json` | ESLint の JSON(`eslint -f json`) |
 
 - Cobertura は、`class` の `filename` と、`line` の `hits` から、実行された行の割合を出す(`line` がないときは `line-rate`)。lcov は、`SF`、
   `LF`、`LH`。
 - radon は、関数とメソッドの `complexity` の最大。クラス自体の値は使わない。ESLint は、`complexity` の規則のメッセージの `complexity of N` の最大。
 - lizard は、1 行が 1 つの関数で、2 番目の列(CCN)と、7 番目の列(ファイル)を使う。
+- jscpd は、`statistics.formats` の中の、言語ごとの `sources`(ファイルの名前が鍵)の `percentage` を、小数第 1 位に丸めて使う。
+  重なりの一覧(`duplicates`)は、使わない。jscpd はどの言語にも使えるので、Python と TypeScript で、同じレポートを読む
+  (`unavailable` は、言語ごとに出る)。
+- ruff は、指摘(配列の要素)の `filename` ごとに、数を数える。空の配列は、指摘が 0 件のレポート。
+- ESLint のリントは、`messages` の数を、ファイルごとに数える(エラーも警告も)。`complexity` の規則のメッセージは、複雑度の指標のものなので、数えない。
+  `messages` が空のファイルは `0`。`filePath` がないもの、形が違うものは、読み捨てる。
+- 形式は、中身で見分ける。`eslint.json` は、複雑度(`complexity` の規則のメッセージがあるとき)と、リントの、どちらにも使える。
 
 ### 案内するツール
 
@@ -274,6 +305,19 @@
 | TypeScript | カバレッジ | Vitest の v8(おすすめ)、c8、Jest | `npx vitest run --coverage --coverage.reporter=lcov`、`npx c8 --reporter=lcov <テストのコマンド>`、`npx jest --coverage --coverageReporters=lcov` |
 | Python | 複雑度 | radon(おすすめ)、lizard | `radon cc -j . > radon.json`、`lizard --csv . > lizard.csv` |
 | TypeScript | 複雑度 | ESLint の `complexity`(おすすめ)、lizard | `npx eslint --rule '{"complexity":["warn",0]}' -f json -o eslint-report.json .`、`lizard --csv . > lizard.csv` |
+| Python、TypeScript | 重複コード | jscpd(おすすめ) | `npx jscpd . --reporters json --output reports` |
+| Python | リント | ruff(おすすめ) | `ruff check --output-format json . > ruff.json` |
+| TypeScript | リント | ESLint(おすすめ) | `npx eslint -f json -o eslint-lint.json .` |
+
+候補は、この製品が読める形式のレポートを作るツールだけを並べる(読めない形式のツールは、並べない)。
+
+### TODO の数え方
+
+- 数えるのは、`TODO`、`FIXME`、`HACK`、`XXX` の、文字どおりの出てきた数(合計)。大文字と小文字は区別しない(`GET /api/keywords` と同じ)。正規表現は使わない。
+  単語の境は見ないので、`hack` を含む別の語にも当たる(誤検出。数は目印で、証拠ではない)。
+- 読むのは、選んだブランチの先頭と、基準から分かれたところの、コミット済みのファイルの文字だけ(git の読み取り。作業中のフォルダーは読まない)。
+  追加したファイルの基準は `0`。鍵や認証情報のファイル、1 MB を超えるもの、文字でないもの(`NUL` を含む)は、数えない(`null`)。
+- 当たった文字の周りの文は、応答にも、ログにも出さない。出すのは、数だけ。
 
 ## `GET /api/keywords`
 
