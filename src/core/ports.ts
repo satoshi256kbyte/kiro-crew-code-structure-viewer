@@ -27,6 +27,13 @@ export interface GitPort {
 
 export type ClassKind = "class" | "interface";
 
+/** クラスの中のメソッド 1 つ。文字そのものは持たない(digest で違いだけを比べる)。 */
+export interface ParsedMethod {
+  readonly name: string;
+  /** メソッドの節の文字の SHA-256。 */
+  readonly digest: string;
+}
+
 /** ファイルから読み取った、クラス 1 つ。ソースの文字そのものは持たない(digest で違いだけを比べる)。 */
 export interface ParsedClass {
   readonly name: string;
@@ -35,7 +42,8 @@ export interface ParsedClass {
   readonly bases: readonly string[];
   /** クラスの中に出てくる、ほかの名前(型、作る、呼ぶ)。重なりを除く。 */
   readonly uses: readonly string[];
-  readonly methods: readonly string[];
+  /** 書かれた順。同じ名前が並ぶことがある(オーバーロード)。 */
+  readonly methods: readonly ParsedMethod[];
   /** クラスの文字の SHA-256。 */
   readonly digest: string;
 }

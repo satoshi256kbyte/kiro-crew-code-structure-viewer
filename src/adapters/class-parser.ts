@@ -3,7 +3,7 @@
 import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
 import { Language, Parser, type Node } from "web-tree-sitter";
-import type { ClassKind, ClassParserPort, ParsedClass } from "../core/ports";
+import type { ClassKind, ClassParserPort, ParsedClass, ParsedMethod } from "../core/ports";
 
 interface LanguageDefinition {
   readonly name: string;
@@ -14,8 +14,14 @@ interface LanguageDefinition {
   /** 「使う」名前として拾う節の種類。 */
   readonly identifierNodes: readonly string[];
   readonly basesOf: (node: Node) => string[];
-  readonly methodsOf: (node: Node) => string[];
+  readonly methodsOf: (node: Node) => ParsedMethod[];
 }
+
+const sha256 = (value: string): string => createHash("sha256").update(value).digest("hex");
+
+/** メソッドの名前と、メソッドの節(デコレーターを含む)の文字の SHA-256。名前が読めなければ null。 */
+const methodOf = (name: Node | null, whole: Node): ParsedMethod | null =>
+  name === null ? null : { name: name.text, digest: sha256(whole.text) };
 
 const text = (node: Node | null): string | null => (node === null ? null : node.text);
 
@@ -53,13 +59,12 @@ const PYTHON: LanguageDefinition = {
   basesOf: (node) =>
     notNull((node.childForFieldName("superclasses")?.namedChildren ?? []).map(nameOfType)),
   methodsOf: (node) =>
-    notNull(
-      (node.childForFieldName("body")?.namedChildren ?? []).map((member) => {
-        const def =
-          member.type === "decorated_definition" ? member.childForFieldName("definition") : member;
-        return def?.type === "function_definition" ? text(def.childForFieldName("name")) : null;
-      }),
-    ),
+    (node.childForFieldName("body")?.namedChildren ?? []).flatMap((member) => {
+      const def =
+        member.type === "decorated_definition" ? member.childForFieldName("definition") : member;
+      if (def?.type !== "function_definition") return [];
+      return methodOf(def.childForFieldName("name"), member) ?? [];
+    }),
 };
 
 const TYPESCRIPT: LanguageDefinition = {
@@ -87,13 +92,11 @@ const TYPESCRIPT: LanguageDefinition = {
     );
   },
   methodsOf: (node) =>
-    notNull(
-      (node.childForFieldName("body")?.namedChildren ?? [])
-        .filter((m) =>
-          ["method_definition", "method_signature", "abstract_method_signature"].includes(m.type),
-        )
-        .map((m) => text(m.childForFieldName("name"))),
-    ),
+    (node.childForFieldName("body")?.namedChildren ?? [])
+      .filter((m) =>
+        ["method_definition", "method_signature", "abstract_method_signature"].includes(m.type),
+      )
+      .flatMap((m) => methodOf(m.childForFieldName("name"), m) ?? []),
 };
 
 /** 対応する言語。足すときは、ここに定義を足す。 */
@@ -123,7 +126,7 @@ function parseClasses(def: LanguageDefinition, root: Node): ParsedClass[] {
         bases: [...new Set(def.basesOf(node))],
         uses: [...uses],
         methods: def.methodsOf(node),
-        digest: createHash("sha256").update(node.text).digest("hex"),
+        digest: sha256(node.text),
       },
     ];
   });

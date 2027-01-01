@@ -114,10 +114,11 @@ export async function loadClassDiagram(
     const unreadableBefore = change.status !== "added" && before === null;
     const unreadableAfter = change.status !== "deleted" && after === null;
     if (unreadableBefore || unreadableAfter) return { kind: "unreadable" };
-    const entries = classStates(before, after).map(({ parsed, state }) => ({
+    const entries = classStates(before, after).map(({ parsed, before: old, state }) => ({
       path: change.path,
       language,
       parsed,
+      before: old,
       state,
       external: false,
     }));

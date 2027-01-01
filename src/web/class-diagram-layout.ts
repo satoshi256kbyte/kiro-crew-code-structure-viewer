@@ -8,7 +8,7 @@ const PADDING = 10;
 
 interface BoxInput {
   readonly id: string;
-  readonly methods: readonly string[];
+  readonly methods: readonly unknown[];
   readonly moreMethods: number;
 }
 
