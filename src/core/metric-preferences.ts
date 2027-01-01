@@ -1,16 +1,16 @@
 // 「使わない」と選んだ、言語と指標の組の、保存する文字の作り方と読み方。保存そのもの(ブラウザの localStorage)は、画面が行う。
 // サーバーにも、対象のリポジトリにも、書かない(constitution I、VI)。
-import { FILE_METRICS, LANGUAGES, type FileMetricId, type Language } from "./metrics";
+import { LANGUAGES, REPORT_METRICS, type Language, type ReportMetricId } from "./metrics";
 
 const KEY_PREFIX = "rsv.hidden-metrics:";
 
 /** 保存の鍵。対象の名前(変更ツリーの `repo`)ごとに分ける。 */
 export const storageKey = (repo: string): string => `${KEY_PREFIX}${repo}`;
 
-export const hiddenKey = (language: Language, metric: FileMetricId): string =>
+export const hiddenKey = (language: Language, metric: ReportMetricId): string =>
   `${language}:${metric}`;
 
-const VALID = new Set(LANGUAGES.flatMap((l) => FILE_METRICS.map((m) => hiddenKey(l, m))));
+const VALID = new Set(LANGUAGES.flatMap((l) => REPORT_METRICS.map((m) => hiddenKey(l, m))));
 
 /** 保存した文字から、集まりを作る。読めないもの、知らない組は、読み捨てる。 */
 export function parseHidden(raw: string | null): Set<string> {

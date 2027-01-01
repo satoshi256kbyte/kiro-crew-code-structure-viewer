@@ -6,6 +6,8 @@ import {
   formatDiff,
   formatValue,
   judge,
+  removedMark,
+  shouldShowBadge,
   type FileMetricId,
   type Tone,
 } from "../core/metrics";
@@ -56,9 +58,20 @@ export function MetricBadges({
   file: FileMetrics;
   unavailable: UnavailableSet;
 }) {
+  // 削除したファイルは、TODO の減り(▼N)だけを出す
+  if (file.status === "deleted") {
+    const base = file.metrics.todo.base ?? 0;
+    return (
+      <HelpTip className="badge metric-badge" metric="todo" tone="green" text={METRIC_EXPLAIN.todo}>
+        {`${METRIC_LABEL.todo} ${removedMark(base)}`}
+      </HelpTip>
+    );
+  }
   return (
     <>
-      {FILE_METRICS.map((metric) => {
+      {FILE_METRICS.filter((metric) =>
+        shouldShowBadge(metric, file.metrics[metric].head, file.metrics[metric].base),
+      ).map((metric) => {
         const r = read(metric, file.metrics[metric], unavailable.has(`${file.language}:${metric}`));
         const text = `${METRIC_LABEL[metric]} ${r.value}${r.compare === null ? "" : ` (${r.compare})`}`;
         return (

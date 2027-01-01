@@ -32,6 +32,8 @@ describe("createGitPort", () => {
       "feature/keywords-case",
       "feature/methods",
       "feature/metrics",
+      "feature/metrics-rest",
+      "feature/metrics-rest-missing",
       "feature/nokeywords",
       "feature/same",
       "feature/tree",

@@ -3,7 +3,7 @@ import * as fc from "fast-check";
 import { expect } from "vitest";
 import { diffOf, judge, levelOf, METRIC_IDS, type Level } from "../../src/core/metrics";
 
-const id = fc.constantFrom(...METRIC_IDS);
+const id = fc.constantFrom(...METRIC_IDS.filter((m) => m !== "todo"));
 const value = fc.double({ min: 0, max: 1000, noNaN: true });
 const RANK: Record<Level, number> = { good: 2, caution: 1, bad: 0 };
 

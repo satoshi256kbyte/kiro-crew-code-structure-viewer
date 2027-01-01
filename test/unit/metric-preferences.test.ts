@@ -28,7 +28,7 @@ describe("metric-preferences", () => {
     expect(parseHidden("{}")).toEqual(new Set());
     expect(parseHidden('"python:coverage"')).toEqual(new Set());
     expect(
-      parseHidden('["ruby:coverage","python:lint","python:coverage",1,null,"python:coverage:x"]'),
+      parseHidden('["ruby:coverage","python:todo","python:coverage",1,null,"python:coverage:x"]'),
     ).toEqual(new Set(["python:coverage"]));
   });
   it("隠す、戻すは、元の集まりを変えずに、新しい集まりを返す", () => {
