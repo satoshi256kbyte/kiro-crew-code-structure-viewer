@@ -84,6 +84,7 @@ describe("buildDiagram", () => {
         status: "added",
         methods: methods.slice(0, MAX_METHODS).map(plain),
         moreMethods: 3,
+        coupling: 0,
       },
     ]);
   });
@@ -165,6 +166,63 @@ describe("buildDiagram", () => {
   it("ちょうど 200 なら、省かない", () => {
     const list = Array.from({ length: MAX_CLASSES }, (_, i) => entry("a.py", cls(`C${String(i)}`)));
     expect(buildDiagram(list).truncated).toBe(false);
+  });
+});
+
+describe("buildDiagram の結合度", () => {
+  const couplings = (list: Entry[]): Record<string, number | null> =>
+    Object.fromEntries(buildDiagram(list).classes.map((c) => [c.name, c.coupling]));
+
+  it("そのクラスから出る線の、重ならない相手の数", () => {
+    const out = couplings([
+      entry("a.py", cls("A", { bases: ["B"], uses: ["B", "C", "D"] })),
+      entry("a.py", cls("B")),
+      entry("a.py", cls("C")),
+      entry("a.py", cls("D")),
+    ]);
+    expect(out).toEqual({ A: 3, B: 0, C: 0, D: 0 });
+  });
+  it("自分自身と、決まらない名前と、同じ相手への 2 回目は、数えない", () => {
+    const out = couplings([
+      entry("a.py", cls("A", { uses: ["A", "Unknown", "B", "B"] })),
+      entry("a.py", cls("B")),
+    ]);
+    expect(out["A"]).toBe(1);
+  });
+  it("同じ名前が複数あるとき、線が決まる相手だけを数える", () => {
+    const out = couplings([
+      entry("a.py", cls("User", { uses: ["Repo"] })),
+      entry("b.py", cls("Repo")),
+      entry("c.py", cls("Repo")),
+      entry("d.py", cls("Other", { uses: ["Repo"] })),
+    ]);
+    expect(out["User"]).toBe(0);
+    expect(out["Other"]).toBe(0);
+  });
+  it("変更のないファイルから足したクラス(外部)は null。外部のクラスへの線は、数える", () => {
+    const out = couplings([
+      entry("a.py", cls("A", { uses: ["Ext"] })),
+      entry("e.py", cls("Ext", { uses: ["A"] }), { external: true }),
+    ]);
+    expect(out).toEqual({ A: 1, Ext: null });
+  });
+  it("200 を超えて省いたクラスへの線も、数える", () => {
+    const many = Array.from({ length: MAX_CLASSES + 5 }, (_, i) =>
+      entry(
+        "a.py",
+        cls(`C${String(i)}`, { uses: i === 0 ? ["C1", `C${String(MAX_CLASSES + 1)}`] : [] }),
+      ),
+    );
+    const out = buildDiagram(many);
+    expect(out.classes[0]?.coupling).toBe(2);
+    expect(out.relations).toHaveLength(1);
+  });
+  it("削除したクラスは、追加したクラスを数えない", () => {
+    const out = buildDiagram([
+      entry("old.py", cls("Gone", { uses: ["Base"] }), { state: "deleted" }),
+      entry("new.py", cls("Base"), { state: "added" }),
+    ]);
+    expect(out.classes[0]?.coupling).toBe(0);
   });
 });
 

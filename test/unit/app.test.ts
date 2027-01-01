@@ -211,6 +211,7 @@ describe("GET /api/class-diagram", () => {
           status: "added",
           methods: [{ name: "m", status: "unchanged" }],
           moreMethods: 0,
+          coupling: 0,
         },
       ],
       relations: [],
