@@ -42,8 +42,8 @@ describe("loadFileDiff", () => {
         hunks: [
           {
             lines: [
-              { kind: "del", oldNo: 1, newNo: null, text: "a" },
-              { kind: "add", oldNo: null, newNo: 1, text: "A" },
+              { kind: "removed", oldNo: 1, newNo: null, text: "a" },
+              { kind: "added", oldNo: null, newNo: 1, text: "A" },
               { kind: "context", oldNo: 2, newNo: 2, text: "b" },
             ],
           },

@@ -28,20 +28,20 @@ describe("parseUnifiedDiff", () => {
     const raw = `${HEADER}@@ -1,3 +1,4 @@\n a\n-b\n+B\n c\n+d\n`;
     expect(parseUnifiedDiff(raw)).toEqual([
       { kind: "context", oldNo: 1, newNo: 1, text: "a" },
-      { kind: "del", oldNo: 2, newNo: null, text: "b" },
-      { kind: "add", oldNo: null, newNo: 2, text: "B" },
+      { kind: "removed", oldNo: 2, newNo: null, text: "b" },
+      { kind: "added", oldNo: null, newNo: 2, text: "B" },
       { kind: "context", oldNo: 3, newNo: 3, text: "c" },
-      { kind: "add", oldNo: null, newNo: 4, text: "d" },
+      { kind: "added", oldNo: null, newNo: 4, text: "d" },
     ]);
   });
   it("追加のファイルは、すべて追加、削除のファイルは、すべて削除", () => {
     expect(parseUnifiedDiff("--- /dev/null\n+++ b/n\n@@ -0,0 +1,2 @@\n+1\n+2\n")).toEqual([
-      { kind: "add", oldNo: null, newNo: 1, text: "1" },
-      { kind: "add", oldNo: null, newNo: 2, text: "2" },
+      { kind: "added", oldNo: null, newNo: 1, text: "1" },
+      { kind: "added", oldNo: null, newNo: 2, text: "2" },
     ]);
     expect(parseUnifiedDiff("--- a/n\n+++ /dev/null\n@@ -1,2 +0,0 @@\n-1\n-2\n")).toEqual([
-      { kind: "del", oldNo: 1, newNo: null, text: "1" },
-      { kind: "del", oldNo: 2, newNo: null, text: "2" },
+      { kind: "removed", oldNo: 1, newNo: null, text: "1" },
+      { kind: "removed", oldNo: 2, newNo: null, text: "2" },
     ]);
   });
   it("`\\ No newline at end of file` は、行にしない", () => {
@@ -51,8 +51,8 @@ describe("parseUnifiedDiff", () => {
   it("行の中の `---` や `@@` や、行末の CR を、そのまま残す", () => {
     const raw = `${HEADER}@@ -1,2 +1,2 @@\n--- x\n+@@ y\r\n context\n`;
     expect(parseUnifiedDiff(raw)).toEqual([
-      { kind: "del", oldNo: 1, newNo: null, text: "-- x" },
-      { kind: "add", oldNo: null, newNo: 1, text: "@@ y\r" },
+      { kind: "removed", oldNo: 1, newNo: null, text: "-- x" },
+      { kind: "added", oldNo: null, newNo: 1, text: "@@ y\r" },
       { kind: "context", oldNo: 2, newNo: 2, text: "context" },
     ]);
   });
@@ -71,7 +71,7 @@ function lines(n: number, changed: number[]): DiffLine[] {
   return Array.from({ length: n }, (_, i) => {
     const no = i + 1;
     return changed.includes(no)
-      ? { kind: "add" as const, oldNo: null, newNo: no, text: `l${String(no)}` }
+      ? { kind: "added" as const, oldNo: null, newNo: no, text: `l${String(no)}` }
       : { kind: "context" as const, oldNo: no, newNo: no, text: `l${String(no)}` };
   });
 }

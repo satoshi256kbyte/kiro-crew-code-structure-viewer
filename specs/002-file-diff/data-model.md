@@ -14,7 +14,7 @@
 ## Hunk と DiffLine
 
 - Hunk: `lines: DiffLine[]`。
-- DiffLine: `kind`(`context` / `add` / `del`)、`oldNo`(add は null)、`newNo`(del は null)、`text`。
+- DiffLine: `kind`(`context` / `added` / `removed`)、`oldNo`(added は null)、`newNo`(removed は null)、`text`。
 
 ## 決まり
 

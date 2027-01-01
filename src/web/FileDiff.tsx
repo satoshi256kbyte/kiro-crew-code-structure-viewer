@@ -12,7 +12,7 @@ const ERROR_MESSAGE: Record<string, string> = {
   "not-changed": "このファイルは、変更にありません",
   "unknown-branch": "そのブランチは、手元にありません",
 };
-const MARK = { context: " ", add: "+", del: "-" } as const;
+const MARK = { context: " ", added: "+", removed: "-" } as const;
 const REASON_MESSAGE = {
   binary: "中身が文字でないので、出せません",
   sensitive: "鍵や認証情報のファイルなので、中身は出しません",

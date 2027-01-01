@@ -5,10 +5,13 @@ import { isSafePath, parseUnifiedDiff, toHunks } from "../../src/core/file-diff"
 
 const text = fc.string({ maxLength: 12 }).filter((s) => !s.includes("\n"));
 const ops = fc.array(
-  fc.record({ kind: fc.constantFrom("context" as const, "add" as const, "del" as const), text }),
+  fc.record({
+    kind: fc.constantFrom("context" as const, "added" as const, "removed" as const),
+    text,
+  }),
   { minLength: 1, maxLength: 60 },
 );
-const MARK = { context: " ", add: "+", del: "-" } as const;
+const MARK = { context: " ", added: "+", removed: "-" } as const;
 const render = (list: { kind: keyof typeof MARK; text: string }[]): string =>
   `@@ -1 +1 @@\n${list.map((o) => `${MARK[o.kind]}${o.text}\n`).join("")}`;
 
@@ -18,10 +21,10 @@ test.prop([ops])("解析は、種類と文字を変えず、行番号を 1 ず�
   let oldNo = 1;
   let newNo = 1;
   for (const l of parsed) {
-    expect(l.oldNo).toBe(l.kind === "add" ? null : oldNo);
-    expect(l.newNo).toBe(l.kind === "del" ? null : newNo);
-    if (l.kind !== "add") oldNo += 1;
-    if (l.kind !== "del") newNo += 1;
+    expect(l.oldNo).toBe(l.kind === "added" ? null : oldNo);
+    expect(l.newNo).toBe(l.kind === "removed" ? null : newNo);
+    if (l.kind !== "added") oldNo += 1;
+    if (l.kind !== "removed") newNo += 1;
   }
 });
 

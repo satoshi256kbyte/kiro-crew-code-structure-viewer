@@ -87,10 +87,10 @@ button.name {
   text-align: right;
   color: #656d76;
 }
-.line[data-kind="add"] {
+.line[data-kind="added"] {
   background: #dafbe1;
 }
-.line[data-kind="del"] {
+.line[data-kind="removed"] {
   background: #ffebe9;
 }
 .gap {

@@ -1,5 +1,5 @@
 // `git diff` の出力を、行の組(まとまり)にそろえる。ここには、git の起動も、ファイルの読み書きもない。
-export type LineKind = "context" | "add" | "del";
+export type LineKind = "context" | "added" | "removed";
 export type DiffView = "diff" | "file";
 
 export interface DiffLine {
@@ -46,11 +46,11 @@ export function parseUnifiedDiff(raw: string): DiffLine[] {
     const text = line.slice(1);
     switch (line[0]) {
       case "+":
-        out.push({ kind: "add", oldNo: null, newNo, text });
+        out.push({ kind: "added", oldNo: null, newNo, text });
         newNo += 1;
         break;
       case "-":
-        out.push({ kind: "del", oldNo, newNo: null, text });
+        out.push({ kind: "removed", oldNo, newNo: null, text });
         oldNo += 1;
         break;
       case " ":

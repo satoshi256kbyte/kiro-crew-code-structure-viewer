@@ -111,7 +111,7 @@ describe("GET /api/file-diff", () => {
       status: "added",
       reason: null,
       view: "diff",
-      hunks: [{ lines: [{ kind: "add", oldNo: null, newNo: 1, text: "x" }] }],
+      hunks: [{ lines: [{ kind: "added", oldNo: null, newNo: 1, text: "x" }] }],
       truncated: false,
     });
   });
