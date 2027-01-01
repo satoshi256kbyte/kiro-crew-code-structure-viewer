@@ -6,6 +6,7 @@ import {
   formatDiff,
   formatValue,
   judge,
+  shouldShowBadge,
   type FileMetricId,
   type Tone,
 } from "../core/metrics";
@@ -58,7 +59,9 @@ export function MetricBadges({
 }) {
   return (
     <>
-      {FILE_METRICS.map((metric) => {
+      {FILE_METRICS.filter((metric) =>
+        shouldShowBadge(metric, file.metrics[metric].head, file.metrics[metric].base),
+      ).map((metric) => {
         const r = read(metric, file.metrics[metric], unavailable.has(`${file.language}:${metric}`));
         const text = `${METRIC_LABEL[metric]} ${r.value}${r.compare === null ? "" : ` (${r.compare})`}`;
         return (

@@ -3,12 +3,14 @@ import { useState } from "preact/hooks";
 import type { ClassDiagramResponse } from "../core/class-diagram-service";
 import {
   couplingChange,
-  FILE_METRICS,
   fileCouplings,
   judge,
   LANGUAGES,
+  REPORT_METRICS,
   type FileMetricId,
   type Language,
+  type MetricId,
+  type ReportMetricId,
 } from "../core/metrics";
 import {
   hiddenKey,
@@ -18,7 +20,7 @@ import {
   show,
   storageKey,
 } from "../core/metric-preferences";
-import type { MetricsResponse } from "../core/metrics-service";
+import type { FileMetrics, MetricsResponse } from "../core/metrics-service";
 import { HelpTip } from "./HelpTip";
 import { read, type UnavailableSet } from "./MetricBadges";
 import { LANGUAGE_LABEL, METRIC_EXPLAIN, METRIC_LABEL, TOOLS, type Tool } from "./metric-text";
@@ -82,7 +84,7 @@ function Candidate({ tool, recommended }: { tool: Tool; recommended: boolean }) 
   );
 }
 
-type Missing = { language: Language; metric: FileMetricId };
+type Missing = { language: Language; metric: ReportMetricId };
 
 function Guidance({
   missing,
@@ -136,7 +138,7 @@ function HiddenList({
   onShow: (m: Missing) => void;
 }) {
   const items = LANGUAGES.flatMap((language) =>
-    FILE_METRICS.filter((metric) => hidden.has(hiddenKey(language, metric))).map((metric) => ({
+    REPORT_METRICS.filter((metric) => hidden.has(hiddenKey(language, metric))).map((metric) => ({
       language,
       metric,
     })),
@@ -184,6 +186,35 @@ function CouplingCell({ value }: { value: { head: number; base: number | null } 
   );
 }
 
+/** 表の列の順。結合度は、005 の列の番号を変えないため、複雑度の次のまま。 */
+const TABLE_COLUMNS = [
+  "coverage",
+  "complexity",
+  "coupling",
+  "duplication",
+  "lint",
+  "todo",
+] as const satisfies readonly MetricId[];
+
+function MetricCell({
+  metric,
+  file,
+  unavailable,
+}: {
+  metric: FileMetricId;
+  file: FileMetrics;
+  unavailable: UnavailableSet;
+}) {
+  const r = read(metric, file.metrics[metric], unavailable.has(`${file.language}:${metric}`));
+  return (
+    <td>
+      <span class="cell-value" data-tone={r.tone}>
+        {r.compareWithBase === null ? r.value : `${r.value} (${r.compareWithBase})`}
+      </span>
+    </td>
+  );
+}
+
 function MetricTable({
   data,
   unavailable,
@@ -199,7 +230,7 @@ function MetricTable({
       <thead>
         <tr>
           <th scope="col">ファイル</th>
-          {([...FILE_METRICS, "coupling"] as const).map((metric) => (
+          {TABLE_COLUMNS.map((metric) => (
             <th scope="col" key={metric}>
               <HelpTip className="metric-help" metric={metric} text={METRIC_EXPLAIN[metric]}>
                 <span class="metric-name">{METRIC_LABEL[metric]}</span>
@@ -212,21 +243,13 @@ function MetricTable({
         {data.files.map((file) => (
           <tr key={file.path} data-file={file.path}>
             <td class="file-name">{file.path}</td>
-            {FILE_METRICS.map((metric) => {
-              const r = read(
-                metric,
-                file.metrics[metric],
-                unavailable.has(`${file.language}:${metric}`),
-              );
-              return (
-                <td key={metric}>
-                  <span class="cell-value" data-tone={r.tone}>
-                    {r.compareWithBase === null ? r.value : `${r.value} (${r.compareWithBase})`}
-                  </span>
-                </td>
-              );
-            })}
-            <CouplingCell value={coupling?.get(file.path)} />
+            {TABLE_COLUMNS.map((metric) =>
+              metric === "coupling" ? (
+                <CouplingCell key={metric} value={coupling?.get(file.path)} />
+              ) : (
+                <MetricCell key={metric} metric={metric} file={file} unavailable={unavailable} />
+              ),
+            )}
           </tr>
         ))}
       </tbody>
