@@ -1,5 +1,6 @@
 // 開いたファイルの差分の画面。文字は、Preact が文字として入れる(HTML として解釈させない。constitution II)。
 import { useEffect, useState } from "preact/hooks";
+import { apiFetch } from "./api-fetch";
 import type { DiffView } from "../core/file-diff";
 import type { FileDiffResponse } from "../core/file-diff-service";
 
@@ -21,7 +22,7 @@ const REASON_MESSAGE = {
 async function load(branch: string, path: string, view: DiffView): Promise<State> {
   const query = `?ref=${encodeURIComponent(branch)}&path=${encodeURIComponent(path)}&view=${view}`;
   try {
-    const res = await fetch(`/api/file-diff${query}`);
+    const res = await apiFetch(`/api/file-diff${query}`);
     if (res.ok) return { kind: "ready", data: (await res.json()) as FileDiffResponse };
     const body = (await res.json()) as { error?: string };
     return { kind: "error", message: ERROR_MESSAGE[body.error ?? ""] ?? "読み込めませんでした" };

@@ -1,6 +1,7 @@
 // 注意キーワードの API を読む。編集した一覧は、本文で渡す(読むだけの POST)。
 // 編集が変わったときは、前の答えを残したまま読み直す(設定の画面が、閉じたり、フォーカスを失ったりしないように)。
 import { useEffect, useState } from "preact/hooks";
+import { apiFetch } from "./api-fetch";
 import type { KeywordsResponse } from "../core/keywords-service";
 import type { KeywordSettings } from "../core/keyword-settings";
 import type { ApiState } from "./use-api";
@@ -10,7 +11,7 @@ async function post(
   settings: KeywordSettings,
 ): Promise<ApiState<KeywordsResponse>> {
   try {
-    const res = await fetch(`/api/keywords?ref=${encodeURIComponent(branch)}`, {
+    const res = await apiFetch(`/api/keywords?ref=${encodeURIComponent(branch)}`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ disabled: settings.disabled, custom: settings.custom }),

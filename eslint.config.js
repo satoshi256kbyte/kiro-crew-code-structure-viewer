@@ -30,6 +30,18 @@ module.exports = tseslint.config(
     extends: [tseslint.configs.disableTypeChecked],
   },
   {
+    // ビルドと煙の確かめの、Node のスクリプト
+    files: ["scripts/**/*.mjs"],
+    languageOptions: {
+      globals: {
+        process: "readonly",
+        console: "readonly",
+        setTimeout: "readonly",
+        clearTimeout: "readonly",
+      },
+    },
+  },
+  {
     // この設定ファイルだけが CommonJS
     files: ["eslint.config.js", "eslint.readonly.config.js"],
     languageOptions: {

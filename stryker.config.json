@@ -4,7 +4,7 @@
   "testRunner": "vitest",
   "checkers": ["typescript"],
   "tsconfigFile": "tsconfig.json",
-  "mutate": ["src/core/**/*.ts"],
+  "mutate": ["src/core/**/*.ts", "src/mcp/**/*.ts", "!src/mcp/index.ts", "!src/mcp/assets.d.ts"],
   "thresholds": { "high": 90, "low": 80, "break": 75 },
   "incrementalFile": "reports/stryker-incremental.json",
   "reporters": ["clear-text", "progress"],

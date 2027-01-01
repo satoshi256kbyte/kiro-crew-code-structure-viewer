@@ -1,5 +1,6 @@
 // API を読み込む。ブランチが変わったら、読み直す。
 import { useEffect, useState } from "preact/hooks";
+import { apiFetch } from "./api-fetch";
 
 export type ApiState<T> =
   { kind: "loading" } | { kind: "error"; message: string } | { kind: "ready"; data: T };
@@ -10,7 +11,7 @@ const ERROR_MESSAGE: Record<string, string> = {
 
 async function load<T>(url: string): Promise<ApiState<T>> {
   try {
-    const res = await fetch(url);
+    const res = await apiFetch(url);
     if (res.ok) return { kind: "ready", data: (await res.json()) as T };
     const body = (await res.json()) as { error?: string };
     return { kind: "error", message: ERROR_MESSAGE[body.error ?? ""] ?? "読み込めませんでした" };

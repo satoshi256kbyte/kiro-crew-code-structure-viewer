@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createRepoLayoutPort } from "../../src/adapters/repo-layout";
 import { realRoots, resolveRepo } from "../../src/core/repo-resolver";
 import {
@@ -17,11 +17,15 @@ let dir: string;
 let fx: WorktreeFixture;
 const layout = createRepoLayoutPort();
 
-beforeEach(() => {
+let count = 0;
+/** 壊す(消す、足す)テストだけが使う、自分用の作業ツリーの一式。 */
+const fresh = (): WorktreeFixture => buildWorktreeFixture(join(dir, `fresh${String(count++)}`));
+
+beforeAll(() => {
   dir = mkdtempSync(join(tmpdir(), "rsv-worktrees-"));
   fx = buildWorktreeFixture(join(dir, "w"));
 });
-afterEach(() => {
+afterAll(() => {
   rmSync(dir, { recursive: true, force: true });
 });
 
@@ -57,8 +61,9 @@ describe("listWorktrees", () => {
   });
 
   it("フォルダーが消えた作業ツリーは、選べない", async () => {
-    const { location, allowed } = await open(fx.docs, fx.root);
-    rmSync(fx.metrics, { recursive: true });
+    const own = fresh();
+    const { location, allowed } = await open(own.docs, own.root);
+    rmSync(own.metrics, { recursive: true });
     const group = await listWorktrees(layout, location.commonDir, allowed);
     expect(group.worktrees.find((w) => w.name === "wt-metrics")).toMatchObject({
       ref: "feature/metrics",
@@ -77,8 +82,9 @@ describe("listWorktrees", () => {
   });
 
   it("bare のリポジトリには、メインの作業ツリーがない", async () => {
+    const own = fresh();
     const bare = join(dir, "bare.git");
-    git(dir, "clone", "-q", "--bare", fx.main, bare);
+    git(dir, "clone", "-q", "--bare", own.main, bare);
     git(bare, "worktree", "add", "-q", join(dir, "from-bare"), "feature/docs");
     const allowed = await realRoots(layout, [dir]);
     const group = await listWorktrees(layout, bare, allowed);
@@ -89,10 +95,11 @@ describe("listWorktrees", () => {
 
 describe("buildWorktrees", () => {
   it("開いた場所と、グループ。範囲の中のほかのリポジトリも、別のグループになる", async () => {
-    const other = join(fx.root, "other");
-    git(fx.root, "init", "-q", other);
+    const own = fresh();
+    const other = join(own.root, "other");
+    git(own.root, "init", "-q", other);
     git(other, "commit", "-q", "--allow-empty", "-m", "x");
-    const { location, allowed } = await open(fx.metrics, fx.root);
+    const { location, allowed } = await open(own.metrics, own.root);
     const res = await buildWorktrees(layout, location, allowed);
     expect(res.problem).toBeNull();
     expect(res.current).toMatchObject({

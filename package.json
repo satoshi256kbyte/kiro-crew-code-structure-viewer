@@ -30,6 +30,7 @@
   "devDependencies": {
     "@eslint/js": "10.0.1",
     "@fast-check/vitest": "0.6.2",
+    "@modelcontextprotocol/sdk": "1.32.3",
     "@playwright/test": "1.66.1",
     "@stryker-mutator/core": "10.3.0",
     "@stryker-mutator/typescript-checker": "10.3.0",

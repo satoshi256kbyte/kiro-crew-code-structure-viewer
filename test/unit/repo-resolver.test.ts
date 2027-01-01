@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createRepoLayoutPort } from "../../src/adapters/repo-layout";
 import type { RepoLayoutPort } from "../../src/core/ports";
 import { findRepoRoot, realRoots, resolveRepo } from "../../src/core/repo-resolver";
@@ -16,11 +16,15 @@ let dir: string;
 let fx: WorktreeFixture;
 const layout = createRepoLayoutPort();
 
-beforeEach(() => {
+let count = 0;
+/** 壊す(動かす、書き換える)テストだけが使う、自分用の作業ツリーの一式。 */
+const fresh = (): WorktreeFixture => buildWorktreeFixture(join(dir, `fresh${String(count++)}`));
+
+beforeAll(() => {
   dir = mkdtempSync(join(tmpdir(), "rsv-resolver-"));
   fx = buildWorktreeFixture(join(dir, "w"));
 });
-afterEach(() => {
+afterAll(() => {
   rmSync(dir, { recursive: true, force: true });
 });
 
@@ -124,55 +128,60 @@ describe("resolveRepo", () => {
   });
 
   it("元のリポジトリが見えない作業ツリーは、pointer-not-visible", async () => {
-    hideMainRepo(fx);
-    expect(await resolveRepo(layout, fx.docs, await allowedFor(fx.root))).toEqual({
+    const own = fresh();
+    hideMainRepo(own);
+    expect(await resolveRepo(layout, own.docs, await allowedFor(own.root))).toEqual({
       ok: false,
       error: "pointer-not-visible",
     });
   });
 
   it("別のリポジトリを指すように書き換えた .git は、pointer-invalid。指す先の中身を読まない", async () => {
+    const own = fresh();
     const victim = join(dir, "victim");
     mkdirSync(join(victim, ".git"), { recursive: true });
     writeFileSync(join(victim, ".git", "HEAD"), "ref: refs/heads/secret\n");
-    const forged = pointElsewhere(fx, victim);
+    const forged = pointElsewhere(own, victim);
     const rec = recording();
-    const r = await resolveRepo(rec.port, forged, await allowedFor(fx.root));
+    const r = await resolveRepo(rec.port, forged, await allowedFor(own.root));
     expect(r).toEqual({ ok: false, error: "pointer-invalid" });
     expect(rec.reads.some((p) => p.startsWith(join(victim, ".git", "HEAD")))).toBe(false);
   });
 
   it("ほかの作業ツリーの記録を指す .git は、指し返さないので、pointer-invalid", async () => {
-    const forged = pointElsewhere(fx, fx.main);
+    const own = fresh();
+    const forged = pointElsewhere(own, own.main);
     writeFileSync(
       join(forged, ".git"),
-      `gitdir: ${join(fx.main, ".git", "worktrees", "wt-docs")}\n`,
+      `gitdir: ${join(own.main, ".git", "worktrees", "wt-docs")}\n`,
     );
-    expect(await resolveRepo(layout, forged, await allowedFor(fx.root))).toEqual({
+    expect(await resolveRepo(layout, forged, await allowedFor(own.root))).toEqual({
       ok: false,
       error: "pointer-invalid",
     });
   });
 
   it("gitdir の行が読めない .git ファイルは、pointer-invalid", async () => {
-    const forged = pointElsewhere(fx, fx.main);
+    const own = fresh();
+    const forged = pointElsewhere(own, own.main);
     writeFileSync(join(forged, ".git"), "garbage\n");
-    expect(await resolveRepo(layout, forged, await allowedFor(fx.root))).toEqual({
+    expect(await resolveRepo(layout, forged, await allowedFor(own.root))).toEqual({
       ok: false,
       error: "pointer-invalid",
     });
   });
 
   it("相対パスで書かれた gitdir も、根からの相対で読む", async () => {
-    const forged = pointElsewhere(fx, fx.main);
+    const own = fresh();
+    const forged = pointElsewhere(own, own.main);
     writeFileSync(join(forged, ".git"), "gitdir: ../main/.git/worktrees/wt-docs\n");
     // 記録の gitdir は wt-docs を指すので、指し返さない
-    expect(await resolveRepo(layout, forged, await allowedFor(fx.root))).toEqual({
+    expect(await resolveRepo(layout, forged, await allowedFor(own.root))).toEqual({
       ok: false,
       error: "pointer-invalid",
     });
     writeFileSync(join(forged, ".git"), "gitdir: ../wt-docs/../main/.git/worktrees/nothing\n");
-    expect(await resolveRepo(layout, forged, await allowedFor(fx.root))).toEqual({
+    expect(await resolveRepo(layout, forged, await allowedFor(own.root))).toEqual({
       ok: false,
       error: "pointer-not-visible",
     });
