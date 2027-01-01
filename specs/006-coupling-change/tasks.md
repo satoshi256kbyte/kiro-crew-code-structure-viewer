@@ -6,31 +6,31 @@
 
 ## Phase 1: 準備
 
-- [ ] T001 `test/fixtures/change-tree.ts`: `feature/coupling` を足す(依存が増えるクラス、減るクラス、同じクラス、追加、名前の変更、削除、変更のないファイルのクラス)。
+- [x] T001 `test/fixtures/change-tree.ts`: `feature/coupling` を足す(依存が増えるクラス、減るクラス、同じクラス、追加、名前の変更、削除、変更のないファイルのクラス)。
   既存のテスト(ブランチの一覧)を直す
 
 ## Phase 2: core
 
-- [ ] T010 赤: `test/unit/class-diagram.test.ts`、`test/property/class-diagram.test.ts`(`baseCouplings`、`baseCoupling` の決め:
+- [x] T010 赤: `test/unit/class-diagram.test.ts`、`test/property/class-diagram.test.ts`(`baseCouplings`、`baseCoupling` の決め:
   追加、削除、変更のないファイルから足したものは `null`、
   `id` の突き合わせ、`linkEntries` の使い回しで `coupling` が変わらないこと)
-- [ ] T011 `src/core/class-diagram.ts` を直し、緑にする
-- [ ] T012 赤: `test/unit/class-diagram-service.test.ts`(基準の集まり、基準の外部のクラス、読めない基準、基準の外部の探索が 30 を超えないこと、100 ファイルで 3 秒以内)
-- [ ] T013 `src/core/class-diagram-service.ts`、`src/core/ports.ts` を直し、緑にする
+- [x] T011 `src/core/class-diagram.ts` を直し、緑にする
+- [x] T012 赤: `test/unit/class-diagram-service.test.ts`(基準の集まり、基準の外部のクラス、読めない基準、基準の外部の探索が 30 を超えないこと、100 ファイルで 3 秒以内)
+- [x] T013 `src/core/class-diagram-service.ts`、`src/core/ports.ts` を直し、緑にする
 
 ## Phase 3: アダプター、サーバー
 
-- [ ] T020 赤: `test/unit/git-adapter.test.ts`(`findBaseClassFiles`: 分かれたコミットで探す、当たりなし、ブランチにだけある名前は当たらない、読み取りだけ)
-- [ ] T021 `src/adapters/git.ts` を実装し、緑にする
-- [ ] T022 赤と緑: `test/unit/app.test.ts`(`baseCoupling` が返る)
+- [x] T020 赤: `test/unit/git-adapter.test.ts`(`findBaseClassFiles`: 分かれたコミットで探す、当たりなし、ブランチにだけある名前は当たらない、読み取りだけ)
+- [x] T021 `src/adapters/git.ts` を実装し、緑にする
+- [x] T022 赤と緑: `test/unit/app.test.ts`(`baseCoupling` が返る)
 
 ## Phase 4: 画面
 
-- [ ] T030 赤: E2E `test/e2e-web/結合度の変化/coupling-change.spec.ts`(6 個のシナリオ。名前は id と同じ)
-- [ ] T031 `src/web/ClassDiagram.tsx`、`metric-text.ts`、`style.css` を直し、緑にする
+- [x] T030 赤: E2E `test/e2e-web/結合度の変化/coupling-change.spec.ts`(6 個のシナリオ。名前は id と同じ)
+- [x] T031 `src/web/ClassDiagram.tsx`、`metric-text.ts`、`style.css` を直し、緑にする
 
 ## Phase 5: 仕上げ
 
-- [ ] T040 品質ゲート(format:check、lint、check:read-only、typecheck、test:coverage、lint:md、build、test:mutation)と、E2E(この機能、クラス図、指標)
-- [ ] T041 `/speckit.analyze` をもう一度。`analysis.md` に結果を足す
-- [ ] T042 PR(`Depends on #13`)
+- [x] T040 品質ゲート(format:check、lint、check:read-only、typecheck、test:coverage、lint:md、build、test:mutation)と、E2E(この機能、クラス図、指標)
+- [x] T041 `/speckit.analyze` をもう一度。`analysis.md` に結果を足す
+- [x] T042 PR(`Depends on #13`)

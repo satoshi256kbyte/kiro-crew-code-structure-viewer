@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  couplingChange,
   diffOf,
   FILE_METRICS,
   formatDiff,
@@ -115,5 +116,17 @@ describe("formatValue / formatDiff", () => {
   });
   it("言語は、Python と TypeScript", () => {
     expect(LANGUAGES).toEqual(["python", "typescript"]);
+  });
+});
+
+describe("couplingChange", () => {
+  it("増えたら ▲、減ったら ▼、同じなら ±0。読み上げの文も返す", () => {
+    expect(couplingChange(7, 5)).toEqual({ mark: "▲2", spoken: "基準より 2 増えた" });
+    expect(couplingChange(2, 4)).toEqual({ mark: "▼2", spoken: "基準より 2 減った" });
+    expect(couplingChange(3, 3)).toEqual({ mark: "±0", spoken: "基準と同じ" });
+    expect(couplingChange(0, 1)).toEqual({ mark: "▼1", spoken: "基準より 1 減った" });
+  });
+  it("基準がなければ null", () => {
+    expect(couplingChange(3, null)).toBeNull();
   });
 });

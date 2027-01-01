@@ -38,6 +38,7 @@ function setup(s: Setup): { git: GitPort; work: WorkTreePort; reads: string[] } 
       return Promise.resolve(s.base?.[path] ?? null);
     },
     findClassFiles: () => Promise.resolve([]),
+    findBaseClassFiles: () => Promise.resolve([]),
   };
   const work: WorkTreePort = {
     readWorkFile(path) {

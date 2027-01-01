@@ -76,3 +76,15 @@ export function formatDiff(id: MetricId, diff: number): string {
   const sign = diff > 0 ? "+" : diff < 0 ? "-" : "±";
   return `${sign}${String(Math.abs(diff))}${id === "coverage" ? "pt" : ""}`;
 }
+
+/** 結合度の、基準からの変化の見せ方。基準がない(null)、または数えられないときは null。 */
+export function couplingChange(
+  head: number,
+  base: number | null,
+): { mark: string; spoken: string } | null {
+  const diff = diffOf("coupling", head, base);
+  if (diff === null) return null;
+  if (diff > 0) return { mark: `▲${String(diff)}`, spoken: `基準より ${String(diff)} 増えた` };
+  if (diff < 0) return { mark: `▼${String(-diff)}`, spoken: `基準より ${String(-diff)} 減った` };
+  return { mark: "±0", spoken: "基準と同じ" };
+}

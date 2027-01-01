@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   MAX_CLASSES,
   MAX_METHODS,
+  baseCouplings,
   buildDiagram,
   classStates,
   diffMethods,
@@ -85,6 +86,7 @@ describe("buildDiagram", () => {
         methods: methods.slice(0, MAX_METHODS).map(plain),
         moreMethods: 3,
         coupling: 0,
+        baseCoupling: null,
       },
     ]);
   });
@@ -368,5 +370,89 @@ describe("buildDiagram のメソッドの印", () => {
     ]);
     expect(shown[3]).toBe("unchanged:m0");
     expect(classes[0]?.moreMethods).toBe(MAX_METHODS + 3 - MAX_METHODS);
+  });
+});
+
+describe("基準の結合度", () => {
+  const head = (list: Entry[], base: Entry[]): Record<string, number | null> =>
+    Object.fromEntries(buildDiagram(list, base).classes.map((c) => [c.id, c.baseCoupling]));
+
+  it("基準の集まりの、同じ id のクラスの結合度を返す。外部は、表に入れない", () => {
+    const table = baseCouplings([
+      entry("a.py", cls("A", { uses: ["B", "E"] })),
+      entry("a.py", cls("B")),
+      entry("e.py", cls("E", { uses: ["A"] }), { external: true }),
+    ]);
+    expect([...table]).toEqual([
+      ["a.py#A", 2],
+      ["a.py#B", 0],
+    ]);
+  });
+  it("基準の集まりが空なら、表も空", () => {
+    expect(baseCouplings([]).size).toBe(0);
+  });
+  it("更新と変更なしのクラスは、基準の結合度を持つ。基準にないものは null", () => {
+    const out = head(
+      [
+        entry("a.py", cls("A", { uses: ["B", "C"] }), { state: "modified" }),
+        entry("a.py", cls("B"), { state: "unchanged" }),
+        entry("a.py", cls("C"), { state: "unchanged" }),
+        entry("a.py", cls("D", { uses: ["B"] }), { state: "unchanged" }),
+      ],
+      [entry("a.py", cls("A", { uses: ["B"] })), entry("a.py", cls("B")), entry("a.py", cls("C"))],
+    );
+    expect(out).toEqual({ "a.py#A": 1, "a.py#B": 0, "a.py#C": 0, "a.py#D": null });
+  });
+  it("追加、削除、外部のクラスは、基準の結合度が null", () => {
+    const out = head(
+      [
+        entry("new.py", cls("N"), { state: "added" }),
+        entry("old.py", cls("O", { uses: ["X"] }), { state: "deleted" }),
+        entry("e.py", cls("E"), { external: true }),
+      ],
+      [entry("new.py", cls("N", { uses: ["X"] })), entry("old.py", cls("O", { uses: ["X"] }))],
+    );
+    expect(out).toEqual({ "new.py#N": null, "old.py#O": null, "e.py#E": null });
+  });
+  it("ファイルか名前が違うクラスは、別のクラス。同じ名前が複数あるときは、番号の同じもの同士", () => {
+    const out = head(
+      [
+        entry("b.py", cls("A", { uses: ["X"] })),
+        entry("c.py", cls("A", { uses: ["X", "Y"] })),
+        entry("c.py", cls("A", { uses: ["X", "Y", "Z"] })),
+        entry("c.py", cls("X")),
+        entry("c.py", cls("Y")),
+        entry("c.py", cls("Z")),
+      ],
+      [
+        entry("a.py", cls("A", { uses: ["X"] })),
+        entry("c.py", cls("A", { uses: ["X"] })),
+        entry("c.py", cls("A", { uses: ["X", "Y"] })),
+        entry("c.py", cls("X")),
+        entry("c.py", cls("Y")),
+      ],
+    );
+    expect(out["b.py#A"]).toBeNull();
+    expect(out["c.py#A"]).toBe(1);
+    expect(out["c.py#A#2"]).toBe(2);
+  });
+  it("基準の集まりを渡しても、coupling、線、省きは変わらない", () => {
+    const list = [
+      entry("a.py", cls("A", { uses: ["B"] })),
+      entry("a.py", cls("B")),
+      entry("e.py", cls("Ext"), { external: true }),
+    ];
+    const without = buildDiagram(list);
+    const withBase = buildDiagram(list, [entry("a.py", cls("A", { uses: ["B", "B2"] }))]);
+    expect(withBase.relations).toEqual(without.relations);
+    expect(withBase.truncated).toBe(without.truncated);
+    expect(withBase.classes.map((c) => c.coupling)).toEqual(without.classes.map((c) => c.coupling));
+  });
+  it("基準の結合度は、200 を超えて省くクラスへの線も数える。省いたクラスにも表はある", () => {
+    const base = Array.from({ length: MAX_CLASSES + 5 }, (_, i) =>
+      entry("a.py", cls(`C${String(i)}`, { uses: i === 0 ? [`C${String(MAX_CLASSES + 1)}`] : [] })),
+    );
+    expect(baseCouplings(base).get("a.py#C0")).toBe(1);
+    expect(baseCouplings(base).size).toBe(MAX_CLASSES + 5);
   });
 });

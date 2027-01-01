@@ -73,7 +73,7 @@ type FileResult =
   | { kind: "skipped" }
   | { kind: "unsupported" }
   | { kind: "unreadable" }
-  | { kind: "entries"; entries: Entry[] };
+  | { kind: "entries"; entries: Entry[]; baseEntries: Entry[] };
 
 /**
  * 選んだブランチの、変更したファイルのクラスと、その関係を返す。対象のコードは、動かさない。
@@ -122,20 +122,38 @@ export async function loadClassDiagram(
       state,
       external: false,
     }));
-    return { kind: "entries", entries };
+    // 基準の集まり: 基準から分かれたところの、このファイルのクラス(解析は、状態を決めるために、すでにした)
+    const baseEntries = (before ?? []).map((parsed) => ({
+      path: change.path,
+      language,
+      parsed,
+      state: "unchanged" as const,
+      external: false,
+    }));
+    return { kind: "entries", entries, baseEntries };
   });
 
   const entries: Entry[] = [];
+  const baseEntries: Entry[] = [];
   for (const r of results) {
     if (r.kind === "unsupported") unsupported += 1;
     else if (r.kind === "unreadable") unreadable += 1;
-    else if (r.kind === "entries") entries.push(...r.entries);
+    else if (r.kind === "entries") {
+      entries.push(...r.entries);
+      baseEntries.push(...r.baseEntries);
+    }
   }
 
-  const wanted = lookupNames(entries);
-  if (wanted.length > 0) {
-    const changed = new Set(changes.map((c) => c.path));
-    const found = (await git.findClassFiles(branch, wanted)).filter(
+  const changed = new Set(changes.map((c) => c.path));
+  /** 変更のないファイルから、探した名前のクラスを、外部として足す。 */
+  const addExternal = async (
+    target: Entry[],
+    wanted: string[],
+    find: () => Promise<string[]>,
+    read: (path: string) => Promise<string | null>,
+  ): Promise<void> => {
+    if (wanted.length === 0) return;
+    const found = (await find()).filter(
       (p) => !changed.has(p) && !isSensitivePath(p) && parser.languageOf(p) !== null,
     );
     const names = new Set(wanted);
@@ -144,16 +162,32 @@ export async function loadClassDiagram(
       CONCURRENCY,
       async (path): Promise<Entry[]> => {
         const language = parser.languageOf(path) ?? "";
-        const parsed = await parseFile(parser, path, git.readBranchFile(branch, path));
+        const parsed = await parseFile(parser, path, read(path));
         return (parsed ?? [])
           .filter((c) => names.has(c.name))
           .map((c) => ({ path, language, parsed: c, state: "unchanged", external: true }));
       },
     );
-    entries.push(...external.flat());
-  }
+    target.push(...external.flat());
+  };
+  const wanted = lookupNames(entries);
+  const baseWanted = lookupNames(baseEntries);
+  await Promise.all([
+    addExternal(
+      entries,
+      wanted,
+      () => git.findClassFiles(branch, wanted),
+      (path) => git.readBranchFile(branch, path),
+    ),
+    addExternal(
+      baseEntries,
+      baseWanted,
+      () => git.findBaseClassFiles(base, branch, baseWanted),
+      (path) => git.readBaseFile(base, branch, path),
+    ),
+  ]);
 
-  const { classes, relations, truncated } = buildDiagram(entries);
+  const { classes, relations, truncated } = buildDiagram(entries, baseEntries);
   return {
     ok: true,
     value: {

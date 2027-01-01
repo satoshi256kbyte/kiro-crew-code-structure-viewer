@@ -7,6 +7,7 @@
 // feature/diff: main の最初のコミットから。src/long.txt の離れた 2 か所を変え、`<` と `&` を含むファイルを足す
 // feature/classes: main の最初のコミットから。Python と TypeScript のクラスを、追加、更新、削除する(クラス図)
 // feature/methods: main の最初のコミットから。メソッドを、追加、更新、削除、名前の変更、場所の移動、22 個のうち後ろ 2 つの更新をする(メソッドの変更表示)
+// feature/coupling: main の最初のコミットから。クラスの依存(結合度)を、増やす、減らす、そのまま、追加、削除、ファイルの移動をする(結合度の変化)
 // feature/metrics: main の最初のコミットから。基準にある指標のレポート(coverage.xml、coverage/lcov.info、radon.json)と、Python、TypeScript のファイルを変える(指標)。
 //   TypeScript の複雑度のレポートは、どのコミットにもない
 import { execFileSync } from "node:child_process";
@@ -222,6 +223,21 @@ function radon(max: number): string {
   });
 }
 
+/** DepA から DepH までの、変更のないクラス。 */
+const DEPS_SOURCE = Array.from(
+  { length: 8 },
+  (_, i) => `export class Dep${String.fromCharCode(65 + i)} {}\n`,
+).join("");
+
+/** 名前のクラスが、DepA から順に、count 個を使う(結合度 count)。 */
+function usesDeps(name: string, count: number, extra = ""): string {
+  const methods = Array.from({ length: count }, (_, i) => {
+    const dep = `Dep${String.fromCharCode(65 + i)}`;
+    return `  use${dep}(): ${dep} {\n    return new ${dep}();\n  }\n`;
+  });
+  return `export class ${name} {\n${extra}${methods.join("")}}\n`;
+}
+
 export function buildChangeTreeRepo(dir: string): void {
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
@@ -256,6 +272,14 @@ export function buildChangeTreeRepo(dir: string): void {
   put(dir, "coverage.xml", coverageXml("0.6", ""));
   put(dir, "coverage/lcov.info", lcov(8));
   put(dir, "radon.json", radon(3));
+  put(dir, "src/cp/deps.ts", DEPS_SOURCE);
+  put(
+    dir,
+    "src/cp/grow.ts",
+    `${usesDeps("Grow", 5)}\n${usesDeps("Shrink", 4)}\n${usesDeps("Same", 3)}`,
+  );
+  put(dir, "src/cp/gone.ts", usesDeps("Gone", 2));
+  put(dir, "src/cp/old.ts", usesDeps("Moved", 1));
   git(dir, "add", "-A");
   git(dir, "commit", "-q", "-m", "base");
 
@@ -332,6 +356,18 @@ export function buildChangeTreeRepo(dir: string): void {
   put(dir, "src/labels.ts", LABELS_HEAD);
   git(dir, "add", "-A");
   git(dir, "commit", "-q", "-m", "methods");
+
+  git(dir, "checkout", "-q", "-b", "feature/coupling", "main");
+  put(
+    dir,
+    "src/cp/grow.ts",
+    `${usesDeps("Grow", 7)}\n${usesDeps("Shrink", 2)}\n${usesDeps("Same", 3, "  touched(): void {}\n")}`,
+  );
+  git(dir, "rm", "-q", "src/cp/gone.ts", "src/cp/old.ts");
+  put(dir, "src/cp/new.ts", usesDeps("Moved", 1));
+  put(dir, "src/cp/brand.ts", usesDeps("Brand", 3));
+  git(dir, "add", "-A");
+  git(dir, "commit", "-q", "-m", "coupling");
 
   git(dir, "checkout", "-q", "-b", "feature/metrics", "main");
   put(dir, "lib/calc.py", CALC_PY_HEAD);

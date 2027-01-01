@@ -55,6 +55,10 @@ function fakeGit(
       greps.push([branch, ...names]);
       return Promise.resolve([]);
     },
+    findBaseClassFiles(base, branch, names) {
+      greps.push([`base:${base}:${branch}`, ...names]);
+      return Promise.resolve([]);
+    },
     ...over,
   };
 }
@@ -299,5 +303,109 @@ describe("loadClassDiagram", () => {
   it("git が失敗したら、例外のまま投げる", async () => {
     const git = fakeGit([], {}, { listBranches: () => Promise.reject(new Error("boom")) });
     await expect(loadClassDiagram(git, fakeParser, undefined)).rejects.toThrow("boom");
+  });
+});
+
+describe("loadClassDiagram の基準の結合度", () => {
+  const coupling = (v: Awaited<ReturnType<typeof load>>, id: string): (number | null)[] => {
+    const c = v.classes.find((x) => x.id === id);
+    return [c?.coupling ?? null, c?.baseCoupling ?? null];
+  };
+
+  it("変更したファイルの基準の中身と、基準の外部のクラスから、基準の結合度を数える", async () => {
+    const git = fakeGit(
+      [
+        { status: "M", path: "mod.py" },
+        { status: "A", path: "new.py" },
+        { status: "D", path: "gone.py" },
+      ],
+      {
+        branch: {
+          "mod.py": src(cls("A", { digest: "2", uses: ["B", "C"] })),
+          "new.py": src(cls("N", { uses: ["B"] })),
+          "ext.py": src(cls("B"), cls("C")),
+        },
+        base: {
+          "mod.py": src(cls("A", { digest: "1", uses: ["B"] })),
+          "gone.py": src(cls("G", { uses: ["B", "C"] })),
+          "ext.py": src(cls("B")),
+        },
+      },
+      {
+        findClassFiles: () => Promise.resolve(["ext.py"]),
+        findBaseClassFiles: (base, branch, names) => {
+          expect([base, branch, names]).toEqual(["main", "feature/x", ["B", "C"]]);
+          return Promise.resolve(["ext.py", "mod.py"]);
+        },
+      },
+    );
+    const v = await load(git);
+    expect(coupling(v, "mod.py#A")).toEqual([2, 1]);
+    expect(coupling(v, "new.py#N")).toEqual([1, null]);
+    // 削除したクラスは、基準の中身で数えた値が coupling。差は出ない
+    expect(coupling(v, "gone.py#G")).toEqual([2, null]);
+    expect(coupling(v, "ext.py#B")).toEqual([null, null]);
+  });
+  it("基準の中身は、読み直さない。変更したファイルの基準の外部は、基準から読む", async () => {
+    const git = fakeGit(
+      [{ status: "M", path: "mod.py" }],
+      {
+        branch: { "mod.py": src(cls("A", { digest: "2", uses: ["B"] })) },
+        base: { "mod.py": src(cls("A", { digest: "1", uses: ["B"] })), "ext.py": src(cls("B")) },
+      },
+      { findBaseClassFiles: () => Promise.resolve(["ext.py"]) },
+    );
+    const v = await load(git);
+    expect(git.reads.filter((r) => r === "base:main:feature/x:mod.py")).toHaveLength(1);
+    expect(git.reads).toContain("base:main:feature/x:ext.py");
+    expect(coupling(v, "mod.py#A")).toEqual([0, 1]);
+  });
+  it("基準の外部のファイルは、30 までしか読まない。読めない外部は、数えない", async () => {
+    const paths = Array.from({ length: 35 }, (_, i) => `lib/m${String(i)}.py`);
+    const git = fakeGit(
+      [{ status: "M", path: "a.py" }],
+      {
+        branch: { "a.py": src(cls("A", { digest: "2", uses: ["Lib"] })) },
+        base: {
+          "a.py": src(cls("A", { digest: "1", uses: ["Lib"] })),
+          ...Object.fromEntries(paths.map((p) => [p, "BAD"])),
+        },
+      },
+      { findBaseClassFiles: () => Promise.resolve(paths) },
+    );
+    const v = await load(git);
+    expect(git.reads.filter((r) => r.startsWith("base:") && r.includes("lib/"))).toHaveLength(30);
+    expect(v.notes.unreadableFiles).toBe(0);
+    expect(coupling(v, "a.py#A")).toEqual([0, 0]);
+  });
+  it("基準の外部に、変更したファイルと、秘密と、対応しない言語のファイルは、足さない。探した名前のクラスだけ足す", async () => {
+    const git = fakeGit(
+      [{ status: "M", path: "a.py" }],
+      {
+        branch: { "a.py": src(cls("A", { digest: "2", uses: ["B", "C"] })) },
+        base: {
+          "a.py": src(cls("A", { digest: "1", uses: ["B", "C"] })),
+          "ext.py": src(cls("B"), cls("Unrelated")),
+          "lib.py": src(cls("C")),
+        },
+      },
+      {
+        findBaseClassFiles: () =>
+          Promise.resolve(["a.py", ".env", "README.md", "ext.py", "lib.py"]),
+      },
+    );
+    const v = await load(git);
+    expect(git.reads.filter((r) => r.startsWith("base:"))).toEqual([
+      "base:main:feature/x:a.py",
+      "base:main:feature/x:ext.py",
+      "base:main:feature/x:lib.py",
+    ]);
+    expect(coupling(v, "a.py#A")).toEqual([0, 2]);
+  });
+  it("基準に探す名前がなければ、基準の検索をしない。追加のファイルだけなら、基準は読まない", async () => {
+    const git = fakeGit([{ status: "A", path: "a.py" }], { branch: { "a.py": src(cls("A")) } });
+    await load(git);
+    expect(git.greps).toEqual([]);
+    expect(git.reads.some((r) => r.startsWith("base:"))).toBe(false);
   });
 });

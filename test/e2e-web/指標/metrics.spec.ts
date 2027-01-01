@@ -76,8 +76,9 @@ test("指標/基準が不明", async ({ page }) => {
 test("指標/結合度をクラスの箱に出す", async ({ page }) => {
   await open(page);
   const coupling = (id: string): Locator => box(page, id).locator("g.coupling");
-  await expect(coupling("lib/calc.py#Calculator")).toContainText("結合度 2");
-  await expect(coupling("lib/calc.py#Calculator").locator("text")).toHaveCSS("fill", GREEN);
+  // 基準の Calculator は、ほかのクラスを使っていない(0)。増えたので、目安(緑)より変化(赤)を優先する(結合度の変化)
+  await expect(coupling("lib/calc.py#Calculator")).toContainText("結合度 2 ▲2");
+  await expect(coupling("lib/calc.py#Calculator").locator("text")).toHaveCSS("fill", RED);
   await expect(coupling("src/hub.ts#Hub")).toContainText("結合度 6");
   await expect(coupling("src/hub.ts#Hub").locator("text")).toHaveCSS("fill", YELLOW);
   await expect(coupling("src/hub.ts#Mega")).toContainText("結合度 10");

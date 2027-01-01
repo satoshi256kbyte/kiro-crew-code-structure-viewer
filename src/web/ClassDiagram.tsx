@@ -1,9 +1,9 @@
 // クラス図の画面。文字は、Preact が文字として入れる(HTML として解釈させない。constitution II)。
 import { useState } from "preact/hooks";
 import type { ClassDiagramResponse } from "../core/class-diagram-service";
-import { judge } from "../core/metrics";
+import { couplingChange, judge } from "../core/metrics";
 import { BOX_WIDTH, layoutDiagram } from "./class-diagram-layout";
-import { METRIC_EXPLAIN } from "./metric-text";
+import { COUPLING_CHANGE_EXPLAIN, METRIC_EXPLAIN } from "./metric-text";
 import type { ApiState } from "./use-api";
 
 /** 「図の見方」の項目と、説明の文(docs/機能-クラス図.md の決まり)。 */
@@ -75,12 +75,71 @@ function Legend() {
   );
 }
 
+/** バッジの枠の幅。全角の文字は 10、半角は 6 で見積もる(文字の大きさは 10px)。 */
+const badgeWidth = (label: string): number => {
+  let sum = 0;
+  for (let i = 0; i < label.length; i += 1) sum += label.charCodeAt(i) > 0x7f ? 10 : 6;
+  return sum + 14;
+};
+
+function CouplingBadge({
+  c,
+  coupling,
+  described,
+  show,
+}: {
+  c: ClassDiagramResponse["classes"][number];
+  coupling: number;
+  described: boolean;
+  show: (id: string | null) => void;
+}) {
+  const change = couplingChange(coupling, c.baseCoupling);
+  const label = `結合度 ${String(coupling)}${change === null ? "" : ` ${change.mark}`}`;
+  const width = badgeWidth(label);
+  return (
+    <g
+      class="coupling"
+      data-tone={judge("coupling", coupling, c.baseCoupling)}
+      role="button"
+      tabindex={0}
+      aria-label={
+        change === null
+          ? `結合度 ${String(coupling)}`
+          : `結合度 ${String(coupling)}、${change.spoken}`
+      }
+      aria-describedby={described ? "cd-tip-coupling" : undefined}
+      onMouseEnter={() => {
+        show(c.id);
+      }}
+      onMouseLeave={() => {
+        show(null);
+      }}
+      onFocus={() => {
+        show(c.id);
+      }}
+      onBlur={() => {
+        show(null);
+      }}
+    >
+      <rect class="coupling-frame" x="4" y="3" width={width} height="17" rx="8.5" />
+      <text x={4 + width / 2} y="15" text-anchor="middle">
+        {label}
+      </text>
+    </g>
+  );
+}
+
 function Diagram({ data }: { data: ClassDiagramResponse }) {
   const layout = layoutDiagram(data.classes, data.relations);
   const placed = new Map(layout.boxes.map((b) => [b.id, b]));
   // 結合度の説明は、箱の上に HTML で出す(SVG の中には、説明の枠を置けない)
   const [tip, setTip] = useState<string | null>(null);
   const tipBox = tip === null ? undefined : placed.get(tip);
+  const tipClass = tip === null ? undefined : data.classes.find((c) => c.id === tip);
+  const tipChange =
+    tipClass === undefined || tipClass.coupling === null
+      ? null
+      : couplingChange(tipClass.coupling, tipClass.baseCoupling);
   return (
     <div class="diagram-scroll">
       {tipBox !== undefined && (
@@ -90,7 +149,9 @@ function Diagram({ data }: { data: ClassDiagramResponse }) {
           id="cd-tip-coupling"
           style={{ left: `${String(tipBox.x + 10)}px`, top: `${String(tipBox.y + 32)}px` }}
         >
-          {METRIC_EXPLAIN.coupling}
+          {tipChange === null
+            ? METRIC_EXPLAIN.coupling
+            : `${METRIC_EXPLAIN.coupling}${COUPLING_CHANGE_EXPLAIN}`}
         </span>
       )}
       <svg
@@ -153,34 +214,10 @@ function Diagram({ data }: { data: ClassDiagramResponse }) {
               <title>{`${c.name}(${c.path})`}</title>
               <rect class={`frame ${c.status}`} width={BOX_WIDTH} height={p.height} rx="4" />
               {c.coupling !== null && (
-                <g
-                  class="coupling"
-                  data-tone={judge("coupling", c.coupling, null)}
-                  role="button"
-                  tabindex={0}
-                  aria-label={`結合度 ${String(c.coupling)}`}
-                  aria-describedby={tip === c.id ? "cd-tip-coupling" : undefined}
-                  onMouseEnter={() => {
-                    setTip(c.id);
-                  }}
-                  onMouseLeave={() => {
-                    setTip(null);
-                  }}
-                  onFocus={() => {
-                    setTip(c.id);
-                  }}
-                  onBlur={() => {
-                    setTip(null);
-                  }}
-                >
-                  <rect class="coupling-frame" x="4" y="3" width="50" height="17" rx="8.5" />
-                  <text x="29" y="15" text-anchor="middle">
-                    {`結合度 ${String(c.coupling)}`}
-                  </text>
-                </g>
+                <CouplingBadge c={c} coupling={c.coupling} described={tip === c.id} show={setTip} />
               )}
               {c.kind === "interface" && (
-                <text class="kind" x={BOX_WIDTH / 2} y="15">
+                <text class="kind" x={BOX_WIDTH - 54} y="15">
                   インターフェース
                 </text>
               )}
