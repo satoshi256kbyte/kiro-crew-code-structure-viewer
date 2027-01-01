@@ -5,7 +5,7 @@
 | [プロダクト概要.md](プロダクト概要.md) | 製品が何か |
 | `機能-*.md` | 機能ごとの、何をするか(シナリオ)。Spec Kit の最初の機能で作る |
 | [API.md](API.md) | サーバーの API の契約 |
-| [設定.md](設定.md) | 環境変数(`TARGET_REPO`、`WEB_ROOT`、MCP サーバーの許す範囲)と、ブラウザに覚えるもの、Docker で作業ツリーを見る渡し方 |
-| [Kiro-Crewへの登録.md](Kiro-Crewへの登録.md) | Kiro Crew の MCP サーバーとして登録する手順、Preview タブの代わりの方法 |
+| [設定.md](設定.md) | 環境変数(`TARGET_REPO`、`WEB_ROOT`、MCP サーバーの許す範囲)、App の設定(`settings.json`)、ブラウザに覚えるもの、Docker で作業ツリーを見る渡し方 |
+| [Kiro-Crewへの登録.md](Kiro-Crewへの登録.md) | Kiro Crew の App として手で入れる、更新する、外す手順。副の MCP サーバーと、Preview タブの代わりの方法 |
 | [技術スタック.md](技術スタック.md) | 選んだ技術と理由 |
 | [品質.md](品質.md) | 品質ゲートとしきい値 |

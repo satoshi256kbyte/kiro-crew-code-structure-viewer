@@ -509,13 +509,77 @@ git の読み取りのサブコマンドは使わず、`.git` と、元のリポ
 4. 元のリポジトリのフォルダー(メインの作業ツリー)も、ブランチがチェックアウトされていれば、同じ決まりで選ばれる。
 5. 作業ツリーの一覧(`repos`)は、`.git` と、元のリポジトリの `.git/worktrees/*` から作る。`git worktree` は使わない(`check:read-only` を変えない)。
 
-## MCP サーバー(`sabun-miru-mcp`)
+## Kiro Crew の App(`sabun-miru`)
 
-Kiro Crew などの MCP クライアントが、標準入出力(stdio)で起動する。画面(Sabun-miru)を、MCP Apps(SEP-1865、`ui` 拡張、2026-01-26)の
+Kiro Crew に組み込む、主な形。`pnpm run app:package` が、`dist-app/sabun-miru` に、次のフォルダーを作る。
+利用者は、`kirocrew app install <そのフォルダーの絶対パス>` で入れる(手順は [Kiro-Crewへの登録.md](Kiro-Crewへの登録.md))。
+
+| ファイル | 中身 |
+| --- | --- |
+| `app.json` | App の定め(下の表) |
+| `ui/index.mjs` | 画面(右パネルのタブと、App のページで同じ)。ダッシュボードの React で描かれる部品 1 つ。中身は Shadow DOM の中の Preact |
+| `backend/sabun-miru-app.mjs` | バックエンド。画面以外のすべて(解析の wasm も)を含む 1 ファイル。実行時の依存はない |
+| `README.md` | このフォルダーの説明 |
+
+`package.json` と `node_modules` は置かない。App Kit は、バックエンドの起動の前に、`package.json` があり `node_modules` がないフォルダーで
+`npm install --production` を動かす(manifest-reference.md「backend」)。置かなければ、利用者のマシンで、何も入れない。
+
+### `app.json`
+
+| 項目 | 値 |
+| --- | --- |
+| `name` | `sabun-miru` |
+| `ui.entry`、`ui.pages` | `index.mjs`、`/apps/sabun-miru`(ページ。チャットに結びつかない) |
+| `contributes.panelTabs` | 1 つ(`id: sabun-miru`、`entry: index.mjs`)。チャットの右パネルのタブ |
+| `backend` | `entryPoint: backend/sabun-miru-app.mjs`、`type: node`、`port: auto`、`healthCheck: /health` |
+| `permissions.api` | `["/api/chat/slots"]` だけ(チャットの作業フォルダーを読むため。下の「開く対象」) |
+| `minKiroCrewVersion` | `0.18.0` |
+
+### バックエンドの API
+
+ダッシュボードの画面は、ゲートウェイの逆プロキシ `/apps/sabun-miru/api/<道>` に、ふつうの `fetch` で送る(ダッシュボードのログインで認証される)。
+ゲートウェイは、バックエンドに `/api/<道>` として、署名(`X-KiroCrew-Proxy-V2` と `X-KiroCrew-Proxy-Nonce`)を付けて渡す。
+バックエンドは、`KIROCREW_PROXY_SECRET` で署名を確かめ、合わない要求と、同じ nonce の 2 度目を、`401` で断る(App Kit api-reference.md「Reverse
+Proxy Authentication」)。
+
+| 方法と道 | 署名 | 中身 |
+| --- | --- | --- |
+| `GET /health` | 要らない | `{"status":"ok"}`。中身は返さない |
+| `GET /api/resolve?repo=<絶対パス>` | 要る | 開く対象。`{"repo","name","folder","kind","ref","detached","base"}`。開けないときは `{"error":"<problem の値>","message":"<直し方つきの文>"}`(状態は 200) |
+| `GET /api/repos` | 要る | 許す範囲の中のリポジトリ。`{"repos":[<WorktreeGroup>...]}`(形は `/api/worktrees` の `repos` と同じ) |
+| `GET /api/change-tree` など | 要る | 上の各節の API。クエリに `repo=<絶対パス>` を足す。ほかのクエリと応答は、変わらない |
+
+- `repo` は、要求ごとに、許す範囲([設定.md](設定.md)「App の設定」)と、作業ツリーの決まりで確かめ直す。確かめに通らないときは `503` と `{"error":"<problem の値>"}`。
+- `repo` がないときは `400 {"error":"no-repo"}`、知らない道は `404`、GET と POST のほかは `405`、64 KB を超える本文は `413`。
+- 応答は、いつも `application/json`、`Cache-Control: no-store`、`X-Content-Type-Options: nosniff`。
+- `base` は、`origin/HEAD`、`main`、`master` の順に、手元にあるもの(変更ツリーの基準と同じ)。
+- 選んだブランチ(`ref`)が、別の作業ツリーで開かれているときは、その作業ツリーで答える(「作業ツリーの決まり」3)。
+- 待ち受けは、`127.0.0.1` の、ゲートウェイが渡す `PORT` だけ。
+
+### 開く対象(画面)
+
+画面は、次の順に、開くフォルダーを決める。
+
+1. 利用者がタブで選んだフォルダー(フォルダーの欄、作業ツリーの一覧、リポジトリの一覧)。チャットごとに、ブラウザの `localStorage`
+   (`rsv.app-target:<セッションの鍵>`)に覚える。「このチャットの作業フォルダーに戻す」で、消す。
+2. そのチャット(セッション)の作業フォルダー。右パネルのタブは、`useAppInfo().session.sessionKey` でチャットを知る
+   (App Kit getting-started.md「useAppInfo().session」。渡されるのは鍵だけで、フォルダーは含まない)。
+   画面は、`GET /api/chat/slots/<鍵>?limit=1` を、`useAppApi()` で読み、その `project` を、作業フォルダーとする
+   (`permissions.api` の `/api/chat/slots` が要る)。
+3. どちらもないとき(読めない、App のページから開いた): フォルダーの欄と、リポジトリの一覧を出し、選ばせる。
+
+画面は、どこから決めたか(「選んだフォルダー」「このチャットの作業フォルダー」)と、何と何を比べているか
+(例: `作業ツリー wt-x の feat/x ↔ 基準 main`)を、いつも出す。
+
+## MCP サーバー(`sabun-miru-mcp`。副の形)
+
+Kiro Crew の App とは別の、副の形。Kiro Crew などの MCP クライアントが、標準入出力(stdio)で起動する(`pnpm run build:mcp` の
+`dist/sabun-miru-mcp.mjs`)。App を入れたときは、要らない。画面(Sabun-miru)を、MCP Apps(SEP-1865、`ui` 拡張、2026-01-26)の
 `ui://` のリソースとして返す。HTTP の待ち受けは、持たない。既存の `/api/*` は、サーバーの中で、そのまま呼ぶ(Hono の `fetch`)。
 API の形(上の各節)は、変わらない。
 
-- プロトコル: JSON-RPC 2.0 を、1 行 1 メッセージで。`initialize`、`ping`、`tools/list`、`tools/call`、`resources/list`、`resources/read`。
+- プロトコル: JSON-RPC 2.0 を、1 行 1 メッセージで。`initialize`、`ping`、`tools/list`、`tools/call`、`resources/list`、
+  `resources/read`。
   `initialize` は、クライアントの `protocolVersion` が、`2024-11-05`、`2025-03-26`、`2025-06-18`、`2025-11-25` のどれかなら、それを返し、
   そうでなければ `2025-06-18` を返す。`capabilities` は `tools` と `resources`。
   `ui` 拡張を持つクライアントにも、持たないクライアントにも、同じに応える(持たなければ、文字だけが使われる)。
