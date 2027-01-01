@@ -1,0 +1,74 @@
+import { test } from "@fast-check/vitest";
+import * as fc from "fast-check";
+import { expect } from "vitest";
+import {
+  buildDiagram,
+  classStates,
+  type ClassState,
+  type Entry,
+} from "../../src/core/class-diagram";
+import type { ParsedClass } from "../../src/core/ports";
+
+const name = fc.constantFrom("A", "B", "C", "D", "E");
+const parsed = fc.record({
+  name,
+  kind: fc.constantFrom("class" as const, "interface" as const),
+  bases: fc.array(name, { maxLength: 3 }),
+  uses: fc.array(name, { maxLength: 4 }),
+  methods: fc.array(fc.string({ maxLength: 4 }), { maxLength: 30 }),
+  digest: fc.constantFrom("x", "y"),
+});
+const entries = fc.array(
+  fc.record({
+    path: fc.constantFrom("a.py", "b.py", "c.ts"),
+    language: fc.constantFrom("python", "typescript"),
+    parsed,
+    state: fc.constantFrom<ClassState>("added", "modified", "deleted", "unchanged"),
+    external: fc.boolean(),
+  }),
+  { maxLength: 40 },
+);
+
+test.prop([entries])(
+  "id は重ならず、線は、図にあるクラスの間だけで、重ならず、自分自身に引かない",
+  (list: Entry[]) => {
+    const { classes, relations } = buildDiagram(list);
+    const ids = classes.map((c) => c.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    const pairs = relations.map((r) => `${r.from}\0${r.to}`);
+    expect(new Set(pairs).size).toBe(pairs.length);
+    for (const r of relations) {
+      expect(ids).toContain(r.from);
+      expect(ids).toContain(r.to);
+      expect(r.from).not.toBe(r.to);
+    }
+  },
+);
+
+test.prop([entries])("外部のクラスから、線は出ない", (list: Entry[]) => {
+  const { classes, relations } = buildDiagram(list);
+  const externalIds = new Set(
+    classes.filter((_, i) => list[i]?.external === true).map((c) => c.id),
+  );
+  for (const r of relations) expect(externalIds.has(r.from)).toBe(false);
+});
+
+const classes = fc.array(parsed, { maxLength: 8 });
+
+test.prop([classes])("同じ中身の前後は、すべて変更なし", (list: ParsedClass[]) => {
+  const names = new Set<string>();
+  const unique = list.filter((c) => !names.has(c.name) && names.add(c.name));
+  expect(classStates(unique, unique).every((c) => c.state === "unchanged")).toBe(true);
+});
+
+test.prop([classes, classes])(
+  "後のクラスは、すべて残り、削除は前だけにあるもの",
+  (before, after) => {
+    const out = classStates(before, after);
+    const afterNames = new Set<string>(after.map((c) => c.name));
+    expect(out.filter((c) => c.state !== "deleted").map((c) => c.parsed)).toEqual(after);
+    for (const c of out.filter((o) => o.state === "deleted")) {
+      expect(afterNames.has(c.parsed.name)).toBe(false);
+    }
+  },
+);

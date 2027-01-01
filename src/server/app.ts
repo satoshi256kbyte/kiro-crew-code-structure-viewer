@@ -1,12 +1,15 @@
 import { serveStatic } from "@hono/node-server/serve-static";
 import { Hono } from "hono";
 import { loadChangeTree } from "../core/change-tree-service";
+import { loadClassDiagram } from "../core/class-diagram-service";
 import { loadFileDiff } from "../core/file-diff-service";
-import type { GitPort } from "../core/ports";
+import type { ClassParserPort, GitPort } from "../core/ports";
 
 export interface AppOptions {
   /** 対象のリポジトリを読む口。なければ、API は 503。 */
   readonly git?: GitPort;
+  /** ファイルの文字から、クラスを読み取る口。なければ、クラス図の API は 503。 */
+  readonly classParser?: ClassParserPort;
   /** 画面に出す、対象の名前。 */
   readonly repoName?: string;
   /** 画面のファイルの場所。なければ、画面は配らない。 */
@@ -48,6 +51,19 @@ export function createApp(options: AppOptions = {}): Hono {
       );
       if (result.ok) return c.json(result.value);
       return c.json({ error: result.error }, result.error === "not-changed" ? 404 : 400);
+    } catch {
+      // git の出力や、理由の文は、ソースの中身を含みうるので、返さない(constitution II)
+      return c.json({ error: "git-failed" }, 500);
+    }
+  });
+
+  app.get("/api/class-diagram", async (c) => {
+    c.header("Cache-Control", "no-store");
+    const { git, classParser } = options;
+    if (git === undefined || classParser === undefined) return c.json({ error: "no-target" }, 503);
+    try {
+      const result = await loadClassDiagram(git, classParser, c.req.query("ref"));
+      return result.ok ? c.json(result.value) : c.json({ error: result.error }, 400);
     } catch {
       // git の出力や、理由の文は、ソースの中身を含みうるので、返さない(constitution II)
       return c.json({ error: "git-failed" }, 500);

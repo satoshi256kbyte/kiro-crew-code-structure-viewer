@@ -5,6 +5,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createGitPort } from "../../src/adapters/git";
 import { loadChangeTree } from "../../src/core/change-tree-service";
 import { loadFileDiff } from "../../src/core/file-diff-service";
+import { loadClassDiagram } from "../../src/core/class-diagram-service";
+import { createClassParser } from "../../src/adapters/class-parser";
 import { buildChangeTreeRepo, git } from "../fixtures/change-tree";
 
 let root: string;
@@ -22,6 +24,7 @@ afterAll(() => {
 describe("createGitPort", () => {
   it("手元のブランチを、名前の順に返す", async () => {
     expect(await createGitPort(repo).listBranches()).toEqual([
+      "feature/classes",
       "feature/diff",
       "feature/docs",
       "feature/same",
@@ -201,5 +204,104 @@ describe("fileDiff", () => {
     const elapsed = performance.now() - started;
     expect(r).toMatchObject({ ok: true, value: { truncated: false } });
     expect(elapsed).toBeLessThan(1000);
+  });
+});
+
+describe("クラス図のための、ファイルの読み取り", () => {
+  it("readBranchFile: ブランチの先頭のファイルの文字を返す。なければ null", async () => {
+    const port = createGitPort(repo);
+    expect(await port.readBranchFile("feature/tree", "src/app.ts")).toBe("a\nB\nc\nd\n");
+    expect(await port.readBranchFile("feature/tree", "docs/日本語 ファイル.md")).toBe("あ\n");
+    expect(await port.readBranchFile("feature/tree", "src/old.ts")).toBeNull();
+    expect(await port.readBranchFile("nope", "src/app.ts")).toBeNull();
+  });
+  it("readBranchFile: パターンや、オプションとして読まない", async () => {
+    const port = createGitPort(repo);
+    expect(await port.readBranchFile("feature/tree", "src/*.ts")).toBeNull();
+    expect(await port.readBranchFile("feature/tree", "--stat")).toBeNull();
+  });
+  it("readBaseFile: 分かれたところの中身を返す(main が進めた変更は入らない)", async () => {
+    const port = createGitPort(repo);
+    expect(await port.readBaseFile("main", "feature/tree", "README.md")).toBe("# sample\n");
+    expect(await port.readBaseFile("main", "feature/tree", "src/old.ts")).toBe("x\ny\n");
+    expect(await port.readBaseFile("main", "feature/tree", "src/new.ts")).toBeNull();
+  });
+  it("readBaseFile: 分かれたところがなければ null", async () => {
+    expect(await createGitPort(repo).readBaseFile("main", "nope", "README.md")).toBeNull();
+  });
+  it("findClassFiles: class か interface の宣言のあるファイルを、パスで返す", async () => {
+    const port = createGitPort(repo);
+    expect((await port.findClassFiles("feature/classes", ["Animal", "Store"])).sort()).toEqual([
+      "lib/animals.py",
+      "src/store.ts",
+    ]);
+    expect(await port.findClassFiles("feature/classes", ["Legacy"])).toEqual([]);
+  });
+  it("findClassFiles: 名前の一部では当たらない。日本語と $ の名前も探せる", async () => {
+    const port = createGitPort(repo);
+    expect(await port.findClassFiles("feature/classes", ["Ord"])).toEqual([]);
+    expect(await port.findClassFiles("feature/classes", ["注文$項目"])).toEqual(["src/symbols.ts"]);
+  });
+  it("findClassFiles: 名前がなければ、git を呼ばず空。正規表現の記号は、当たらない", async () => {
+    const port = createGitPort(repo);
+    expect(await port.findClassFiles("feature/classes", [])).toEqual([]);
+    expect(await port.findClassFiles("feature/classes", ["Or.er"])).toEqual([]);
+  });
+  it("findClassFiles: git が失敗したら、中身を含まないエラーにする", async () => {
+    await expect(createGitPort(repo).findClassFiles("nope", ["A"])).rejects.toThrow(
+      /^git grep failed$/,
+    );
+  });
+});
+
+describe("クラス図を、実際のリポジトリから組み立てる", () => {
+  it("feature/classes の、変更したクラスと、1 段の変更のないクラスと、関係を返す", async () => {
+    const r = await loadClassDiagram(createGitPort(repo), createClassParser(), "feature/classes");
+    if (!r.ok) throw new Error(r.error);
+    const v = r.value;
+    expect(v.classes.map((c) => [c.id, c.kind, c.status])).toEqual([
+      ["lib/animals.py#Animal", "class", "unchanged"],
+      ["lib/animals.py#Dog", "class", "modified"],
+      ["lib/animals.py#Puppy", "class", "added"],
+      ["lib/legacy.py#Legacy", "class", "deleted"],
+      ["src/order.ts#Payable", "interface", "added"],
+      ["src/order.ts#Order", "class", "added"],
+      ["src/order.ts#Invoice", "class", "added"],
+      ["src/symbols.ts#注文$項目", "class", "added"],
+      ["src/store.ts#Store", "interface", "unchanged"],
+    ]);
+    expect(v.classes.find((c) => c.name === "Dog")?.methods).toEqual(["bark", "fetch"]);
+    expect(v.relations).toEqual([
+      { kind: "inherits", from: "lib/animals.py#Dog", to: "lib/animals.py#Animal" },
+      { kind: "uses", from: "lib/animals.py#Dog", to: "lib/animals.py#Puppy" },
+      { kind: "inherits", from: "lib/animals.py#Puppy", to: "lib/animals.py#Dog" },
+      { kind: "inherits", from: "lib/legacy.py#Legacy", to: "lib/animals.py#Animal" },
+      { kind: "inherits", from: "src/order.ts#Order", to: "src/order.ts#Payable" },
+      { kind: "uses", from: "src/order.ts#Order", to: "src/store.ts#Store" },
+      { kind: "inherits", from: "src/order.ts#Invoice", to: "src/order.ts#Order" },
+    ]);
+    expect(v.notes).toEqual({ unsupportedFiles: 1, unreadableFiles: 0, truncated: false });
+    expect(JSON.stringify(v)).not.toContain("SECRET");
+  });
+  it("100 ファイルの変更を、3 秒以内に図にする(SC-001)", async () => {
+    const big = join(root, "big-classes");
+    buildChangeTreeRepo(big);
+    git(big, "checkout", "-q", "-b", "feature/many", "main");
+    mkdirSync(join(big, "many"));
+    for (let i = 0; i < 100; i += 1) {
+      const ext = i % 2 === 0 ? "py" : "ts";
+      const body =
+        ext === "py"
+          ? `class C${String(i)}(C${String(i + 1)}):\n    def m(self): return Store()\n`
+          : `export class C${String(i)} extends C${String(i + 1)} { m(): void {} }\n`;
+      writeFileSync(join(big, "many", `c${String(i)}.${ext}`), body.repeat(20));
+    }
+    git(big, "add", "-A");
+    git(big, "commit", "-q", "-m", "many");
+    const started = performance.now();
+    const r = await loadClassDiagram(createGitPort(big), createClassParser(), "feature/many");
+    const elapsed = performance.now() - started;
+    expect(r).toMatchObject({ ok: true, value: { notes: { truncated: true } } });
+    expect(elapsed).toBeLessThan(3000);
   });
 });

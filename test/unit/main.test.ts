@@ -34,6 +34,8 @@ describe("startServer", () => {
         branch: "feature/tree",
         base: "main",
       });
+      const diagram = await fetch("http://127.0.0.1:18998/api/class-diagram?ref=feature/classes");
+      expect(await diagram.json()).toMatchObject({ branch: "feature/classes" });
     } finally {
       await new Promise((resolve) => server.close(resolve));
       rmSync(dir, { recursive: true, force: true });

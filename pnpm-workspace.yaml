@@ -1,6 +1,10 @@
 # インストール時のスクリプトを動かす依存は、必要なものだけにする(docs/セキュリティ.md「依存」)
 allowBuilds:
   esbuild: true
+  # 文法は、ビルド済みの wasm だけを使う。ネイティブのビルドは動かさない(plan.md の「解析の道具」)
+  tree-sitter-javascript: false
+  tree-sitter-python: false
+  tree-sitter-typescript: false
 
 # OSV-Scanner が見つけた、開発用の依存の脆弱性を、修正版に上げる(docs/品質.md「SCA と SAST」)。
 # どれも開発用の道具が間接に使うもので、アプリのイメージには入らない。

@@ -5,6 +5,7 @@
 // feature/docs: main の最初のコミットから。docs/guide.md に 1 行足す
 // feature/same: main の最初のコミットと同じ内容
 // feature/diff: main の最初のコミットから。src/long.txt の離れた 2 か所を変え、`<` と `&` を含むファイルを足す
+// feature/classes: main の最初のコミットから。Python と TypeScript のクラスを、追加、更新、削除する(クラス図)
 import { execFileSync } from "node:child_process";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -51,6 +52,22 @@ export function buildChangeTreeRepo(dir: string): void {
   put(dir, "src/old.ts", "x\ny\n");
   put(dir, "docs/guide.md", "g1\ng2\n");
   put(dir, "src/long.txt", longLines().join(""));
+  put(
+    dir,
+    "lib/animals.py",
+    'class Animal:\n    def speak(self):\n        return "..."\n\n\nclass Dog(Animal):\n    def bark(self):\n        return "woof"\n',
+  );
+  put(
+    dir,
+    "lib/legacy.py",
+    "from lib.animals import Animal\n\n\nclass Legacy(Animal):\n    pass\n",
+  );
+  put(
+    dir,
+    "src/store.ts",
+    'import type { Persist } from "./persist";\n\nexport interface Store extends Persist {\n  save(id: string): void;\n}\n',
+  );
+  put(dir, "src/persist.ts", "export interface Persist {\n  flush(): void;\n}\n");
   git(dir, "add", "-A");
   git(dir, "commit", "-q", "-m", "base");
 
@@ -58,6 +75,67 @@ export function buildChangeTreeRepo(dir: string): void {
   git(dir, "checkout", "-q", "-b", "feature/docs", "main");
   put(dir, "docs/guide.md", "g1\ng2\ng3\n");
   git(dir, "commit", "-q", "-am", "docs");
+
+  git(dir, "checkout", "-q", "-b", "feature/classes", "main");
+  put(
+    dir,
+    "lib/animals.py",
+    [
+      "class Animal:",
+      "    def speak(self):",
+      '        return "..."',
+      "",
+      "",
+      "class Dog(Animal):",
+      "    def bark(self):",
+      '        return "woof"',
+      "",
+      "    def fetch(self):",
+      "        return Puppy()",
+      "",
+      "",
+      "class Puppy(Dog):",
+      "    def play(self):",
+      "        return None",
+      "",
+    ].join("\n"),
+  );
+  git(dir, "rm", "-q", "lib/legacy.py");
+  put(
+    dir,
+    "src/order.ts",
+    [
+      'import type { Store } from "./store";',
+      "",
+      "export interface Payable {",
+      "  pay(): void;",
+      "}",
+      "",
+      "export class Order implements Payable {",
+      "  constructor(private store: Store) {}",
+      "  pay(): void {",
+      '    this.store.save("order");',
+      "  }",
+      "}",
+      "",
+      "export class Invoice extends Order {",
+      "  total(): number {",
+      "    return 1;",
+      "  }",
+      "}",
+      "",
+    ].join("\n"),
+  );
+  put(
+    dir,
+    "src/symbols.ts",
+    "export class 注文$項目 {\n  合計$値(): number {\n    return 1;\n  }\n}\n",
+  );
+  put(dir, "scripts/run.go", "package main\n");
+  put(dir, "assets/pic.png", Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x00, 0x01, 0x02, 0x00]));
+  put(dir, ".env", "SECRET=dummy\n");
+  git(dir, "add", "-A");
+  git(dir, "commit", "-q", "-m", "classes");
 
   git(dir, "checkout", "-q", "-b", "feature/diff", "main");
   const changed = longLines();
