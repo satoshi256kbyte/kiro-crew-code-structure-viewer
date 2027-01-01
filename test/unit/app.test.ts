@@ -9,10 +9,7 @@ let webRoot: string;
 beforeAll(() => {
   webRoot = mkdtempSync(join(tmpdir(), "rsv-web-"));
   mkdirSync(join(webRoot, "assets"));
-  writeFileSync(
-    join(webRoot, "index.html"),
-    "<!doctype html><title>Kiro Crew Code Structure Viewer</title>",
-  );
+  writeFileSync(join(webRoot, "index.html"), "<!doctype html><title>Sabun-miru</title>");
   writeFileSync(join(webRoot, "assets", "app.js"), "console.log(1)");
 });
 afterAll(() => {
@@ -42,7 +39,7 @@ describe("createApp", () => {
     const res = await createApp({ webRoot }).request("/");
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toContain("text/html");
-    expect(await res.text()).toContain("Kiro Crew Code Structure Viewer");
+    expect(await res.text()).toContain("Sabun-miru");
   });
   it("/assets/ 以下の画面のファイルを返す", async () => {
     const res = await createApp({ webRoot }).request("/assets/app.js");

@@ -1,6 +1,6 @@
 META = {
     "name": "speckit-full",
-    "description": "Run every Spec Kit step in a fixed order (Kiro Crew Code Structure Viewer)",
+    "description": "Run every Spec Kit step in a fixed order (Sabun-miru)",
     "phases": [{"title": "Specify"}, {"title": "Review"}, {"title": "Clarify"}, {"title": "Plan"},
                {"title": "Checklist"}, {"title": "Tasks"}, {"title": "Analyze"}, {"title": "Implement"}],
 }
