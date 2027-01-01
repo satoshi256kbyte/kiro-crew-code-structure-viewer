@@ -29,9 +29,19 @@
 
 ## Phase 3: 画面
 
-- [x] T030 赤: E2E `test/e2e-web/指標の残り/metrics-rest.spec.ts`(8 個のシナリオ。名前は id と同じ)
+- [x] T030 赤: E2E `test/e2e-web/指標の残り/metrics-rest.spec.ts`(9 個のシナリオ。名前は id と同じ)
 - [x] T031 `src/web/`(文、バッジの条件、表の列、案内)を実装する
 - [x] T032 この機能の E2E と、指標、変更ツリー、注意キーワードの E2E を動かし、緑にする
+
+## Phase 3b: 削除したファイルの TODO(追加。人の決定)
+
+- [x] T035 [P] 赤: `test/unit/metrics-service.test.ts`(削除は基準が 1 以上だけ含む、`status`、ほかの指標は null、`unavailable` に影響しない、
+  300 の切り)、
+  `test/unit/metrics.test.ts`(`shouldShowBadge`、削除の文字)
+- [x] T036 `src/core/metrics-service.ts`、`src/core/metrics.ts` を直し、緑にする
+- [x] T037 赤: E2E `指標の残り/削除したファイルのTODO`。`test/fixtures/metrics-rest.ts` に削除を足す
+- [x] T038 `src/web/`(削除の行のバッジ、表の行)を実装し、緑にする
+- [x] T039 `注意キーワード/説明` の、全体で動かしたときの失敗の原因を直す
 
 ## Phase 4: 仕上げ
 
@@ -49,4 +59,5 @@
 | FR-004、FR-012 | T014〜T017 |
 | FR-006、FR-007 | T010、T011、T030、T031 |
 | FR-008〜FR-010 | T030、T031 |
+| FR-013 | T035〜T038 |
 | FR-011 | T031(Preact の文字)、`check:read-only` |
