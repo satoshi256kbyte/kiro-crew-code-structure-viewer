@@ -1,4 +1,4 @@
-# Repo Structure Viewer Constitution
+# Kiro Crew Structure Viewer Constitution
 
 ## Core Principles
 
@@ -31,7 +31,7 @@
   案内には、入れ方と、レポートを作る設定のやり方を付ける(MUST)。
 - ツールは、好みや事情で選ぶものなので、「おすすめ」として出す(MUST)。1つに決めつけず、選べる候補を並べる(SHOULD)。
 - 「この指標は使わない」を、リポジトリごと、言語ごとに選べる(MUST)。選んだ指標の案内は出さない。いつでも戻せる(MUST)。
-- ツールを、Repo Structure Viewer が自動で入れない(MUST NOT)。
+- ツールを、Kiro Crew Structure Viewer が自動で入れない(MUST NOT)。
 
 理由: 違う数字を出すと、悪化を見逃したり、良いものを疑ったりして、見る意味がなくなる。
 一方で、使うツールは人とリポジトリの事情で違うため、押しつけると使われなくなる。

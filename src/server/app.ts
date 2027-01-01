@@ -2,8 +2,8 @@ import { Hono } from "hono";
 
 const SHELL = `<!doctype html>
 <html lang="ja">
-<head><meta charset="utf-8"><title>repo-structure-viewer</title></head>
-<body><h1>repo-structure-viewer</h1><p>準備中</p></body>
+<head><meta charset="utf-8"><title>Kiro Crew Structure Viewer</title></head>
+<body><h1>Kiro Crew Structure Viewer</h1><p>準備中</p></body>
 </html>`;
 
 // 画面の枠と /healthz だけを出す土台。機能は Spec Kit の順番で足す。

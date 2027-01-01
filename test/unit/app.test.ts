@@ -11,7 +11,7 @@ describe("createApp", () => {
   it("/ は画面の枠を返す", async () => {
     const res = await app.request("/");
     expect(res.status).toBe(200);
-    expect(await res.text()).toContain("repo-structure-viewer");
+    expect(await res.text()).toContain("Kiro Crew Structure Viewer");
   });
   it("安全のためのヘッダーを付ける", async () => {
     const res = await app.request("/healthz");
