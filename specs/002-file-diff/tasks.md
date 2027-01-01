@@ -7,35 +7,35 @@
 
 ## Phase 1: 準備
 
-- [ ] T001 [P] `test/fixtures/change-tree.ts`: `src/long.txt`(30 行。基準のコミット)と、
+- [x] T001 [P] `test/fixtures/change-tree.ts`: `src/long.txt`(30 行。基準のコミット)と、
   `feature/diff`(離れた 2 か所の変更、`<` と `&` を含む新しいファイル)を足す。
   `test/unit/git-adapter.test.ts` のブランチ一覧を直す
 
 ## Phase 2: 土台(core)
 
-- [ ] T010 [P] 赤: `test/unit/file-diff.test.ts` と `test/property/file-diff.test.ts`
+- [x] T010 [P] 赤: `test/unit/file-diff.test.ts` と `test/property/file-diff.test.ts`
   (差分の解析、まとまり、`\ No newline`、パスの形の検査、5,000 行の切り)
-- [ ] T011 `src/core/file-diff.ts` を実装し、緑にする
-- [ ] T012 [P] 赤: `test/unit/file-diff-service.test.ts`(偽の `GitPort`。FR-004、006、008、009、
+- [x] T011 `src/core/file-diff.ts` を実装し、緑にする
+- [x] T012 [P] 赤: `test/unit/file-diff-service.test.ts`(偽の `GitPort`。FR-004、006、008、009、
   行の変更がない、秘密で git を呼ばない)
-- [ ] T013 `src/core/change-tree-service.ts` からブランチを決める処理を取り出し、
+- [x] T013 `src/core/change-tree-service.ts` からブランチを決める処理を取り出し、
   `src/core/file-diff-service.ts` を実装し、緑にする。`GitPort.fileDiff` を足す
 
 ## Phase 3: User Story 1〜3(アダプター、API、画面)
 
-- [ ] T020 赤: `test/unit/git-adapter.test.ts` に `fileDiff`(T001 のリポジトリ。追加、削除、`-` で始まる名前、`*` を含む名前、日本語のパス)
-- [ ] T021 `src/adapters/git.ts` に `fileDiff` を実装し、緑にする(`--literal-pathspecs`)
-- [ ] T022 赤: `test/unit/app.test.ts` に `/api/file-diff`(200、400 三種、404、503、500)
-- [ ] T023 `src/server/app.ts` を実装し、緑にする
-- [ ] T024 赤: E2E `test/e2e-web/差分の表示/*.spec.ts`(9 つのシナリオ。名前は id と同じ)
-- [ ] T025 `src/web/` に、ファイルを押す動き、`FileDiff.tsx`、出し方の切り替え、`style.css` を実装する
-- [ ] T026 E2E を、この機能の spec だけで動かし、緑にする
+- [x] T020 赤: `test/unit/git-adapter.test.ts` に `fileDiff`(T001 のリポジトリ。追加、削除、`-` で始まる名前、`*` を含む名前、日本語のパス)
+- [x] T021 `src/adapters/git.ts` に `fileDiff` を実装し、緑にする(`--literal-pathspecs`)
+- [x] T022 赤: `test/unit/app.test.ts` に `/api/file-diff`(200、400 三種、404、503、500)
+- [x] T023 `src/server/app.ts` を実装し、緑にする
+- [x] T024 赤: E2E `test/e2e-web/差分の表示/*.spec.ts`(9 つのシナリオ。名前は id と同じ)
+- [x] T025 `src/web/` に、ファイルを押す動き、`FileDiff.tsx`、出し方の切り替え、`style.css` を実装する
+- [x] T026 E2E を、この機能の spec だけで動かし、緑にする
 
 ## Phase 4: 仕上げ
 
-- [ ] T030 品質ゲートを、終了コードで確かめる(format:check、lint、check:read-only、typecheck、test:coverage、lint:md、build、test:mutation)
-- [ ] T031 `/speckit.analyze` を、実装の後にもう一度動かす
-- [ ] T032 SC-001: 5,000 行のファイルで、アダプターとサービスを通した時間を測る(CHK007)
+- [x] T030 品質ゲートを、終了コードで確かめる(format:check、lint、check:read-only、typecheck、test:coverage、lint:md、build、test:mutation)
+- [x] T031 `/speckit.analyze` を、実装の後にもう一度動かす
+- [x] T032 SC-001: 5,000 行のファイルで、アダプターとサービスを通した時間を測る(CHK007)
 - [ ] T033 PR を出し、CI を緑にする
 
 ## 依存
