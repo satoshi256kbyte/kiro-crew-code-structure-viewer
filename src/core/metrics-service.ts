@@ -1,9 +1,17 @@
 import { isSensitivePath } from "./change-tree";
 import { readChanges, selectBranch } from "./change-tree-service";
+import { mapLimit } from "./map-limit";
 import { MAX_REPORT_CHARS, SOURCES, languageOfPath, type ReportSource } from "./metric-catalog";
 import { bindReport, parseReport, type ReportValues } from "./metric-reports";
-import { FILE_METRICS, LANGUAGES, type FileMetricId, type Language } from "./metrics";
+import {
+  LANGUAGES,
+  REPORT_METRICS,
+  type FileMetricId,
+  type Language,
+  type ReportMetricId,
+} from "./metrics";
 import type { GitPort, WorkTreePort } from "./ports";
+import { readTodoCount } from "./todos";
 
 /** 返すファイルの数の上限。超えたら、先頭から残す。 */
 export const MAX_FILES = 300;
@@ -23,7 +31,7 @@ export interface FileMetrics {
 
 export interface UnavailableMetric {
   readonly language: Language;
-  readonly metric: FileMetricId;
+  readonly metric: ReportMetricId;
 }
 
 export interface MetricsResponse {
@@ -38,6 +46,9 @@ export type MetricsResult =
   { ok: true; value: MetricsResponse } | { ok: false; error: "unknown-branch" };
 
 const EMPTY_NOTES = { truncated: false } as const;
+
+/** TODO を数える、同時に読むファイルの数。 */
+const TODO_CONCURRENCY = 8;
 
 /** 大きすぎる文字は、ないのと同じにする。 */
 const limited = (text: string | null): string | null =>
@@ -67,7 +78,7 @@ export async function loadMetrics(
     .filter((c) => c.status !== "deleted" && c.additions !== null && !isSensitivePath(c.path))
     .flatMap((c) => {
       const language = languageOfPath(c.path);
-      return language === null ? [] : [{ path: c.path, language }];
+      return language === null ? [] : [{ path: c.path, language, status: c.status }];
     })
     .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
   const files = targets.slice(0, MAX_FILES);
@@ -115,7 +126,11 @@ export async function loadMetrics(
   };
 
   const present = LANGUAGES.filter((l) => files.some((f) => f.language === l));
-  const bound = new Map<string, { head: Map<string, number> | null; base: Map<string, number> }>();
+  // 読めたレポートの、ファイルごとの数字。レポートが読めなければ null
+  const bound = new Map<
+    string,
+    { head: Map<string, number> | null; base: Map<string, number> | null; zero: boolean }
+  >();
   await Promise.all(
     SOURCES.filter((s) => present.includes(s.language)).map(async (source) => {
       const paths = files.filter((f) => f.language === source.language).map((f) => f.path);
@@ -125,33 +140,47 @@ export async function loadMetrics(
       ]);
       bound.set(`${source.language}:${source.metric}`, {
         head: head === null ? null : bindReport(head, paths),
-        base: baseValues === null ? new Map<string, number>() : bindReport(baseValues, paths),
+        base: baseValues === null ? null : bindReport(baseValues, paths),
+        zero: source.absentIsZero === true,
       });
     }),
   );
 
   const unavailable = present.flatMap((language) =>
-    FILE_METRICS.filter((metric) => bound.get(`${language}:${metric}`)?.head === null).map(
+    REPORT_METRICS.filter((metric) => bound.get(`${language}:${metric}`)?.head === null).map(
       (metric) => ({ language, metric }),
     ),
   );
+  // TODO は、レポートでなく、基準と先頭の、コミット済みの文字から数える(追加したファイルの基準は、読まず 0)
+  const todos = await mapLimit(files, TODO_CONCURRENCY, async (file): Promise<MetricValue> => {
+    const [headText, baseText] = await Promise.all([
+      git.readBranchFile(branch, file.path),
+      file.status === "added" ? Promise.resolve("") : git.readBaseFile(base, branch, file.path),
+    ]);
+    return { head: readTodoCount(headText), base: readTodoCount(baseText) };
+  });
+
   return {
     ok: true,
     value: {
       branch,
       base,
-      files: files.map(({ path, language }) => ({
+      files: files.map(({ path, language }, index) => ({
         path,
         language,
-        metrics: Object.fromEntries(
-          FILE_METRICS.map((metric) => {
-            const found = bound.get(`${language}:${metric}`);
-            return [
-              metric,
-              { head: found?.head?.get(path) ?? null, base: found?.base.get(path) ?? null },
-            ];
-          }),
-        ) as Record<FileMetricId, MetricValue>,
+        metrics: {
+          ...(Object.fromEntries(
+            REPORT_METRICS.map((metric) => {
+              const found = bound.get(`${language}:${metric}`);
+              const pick = (values: Map<string, number> | null | undefined): number | null =>
+                values === null || values === undefined
+                  ? null
+                  : (values.get(path) ?? (found?.zero === true ? 0 : null));
+              return [metric, { head: pick(found?.head), base: pick(found?.base) }];
+            }),
+          ) as Record<ReportMetricId, MetricValue>),
+          todo: todos[index] ?? { head: null, base: null },
+        },
       })),
       unavailable,
       notes: { truncated: targets.length > MAX_FILES },

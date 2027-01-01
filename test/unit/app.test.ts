@@ -275,10 +275,17 @@ describe("GET /api/metrics", () => {
           metrics: {
             coverage: { head: 75, base: null },
             complexity: { head: null, base: null },
+            duplication: { head: null, base: null },
+            lint: { head: null, base: null },
+            todo: { head: null, base: null },
           },
         },
       ],
-      unavailable: [{ language: "python", metric: "complexity" }],
+      unavailable: [
+        { language: "python", metric: "complexity" },
+        { language: "python", metric: "duplication" },
+        { language: "python", metric: "lint" },
+      ],
       notes: { truncated: false },
     });
   });

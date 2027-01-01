@@ -5,6 +5,9 @@ import {
   bindReport,
   parseCobertura,
   parseEslint,
+  parseEslintLint,
+  parseJscpd,
+  parseRuffLint,
   parseLcov,
   parseLizard,
   parseRadon,
@@ -70,3 +73,24 @@ test.prop([path, fc.array(segment, { minLength: 1, maxLength: 3 })])(
     expect(bound.get(p)).toBe(42);
   },
 );
+
+test.prop([fc.string({ maxLength: 300 })])(
+  "リントと重複コードの読み取りも、例外を出さず、null か表を返す",
+  (text) => {
+    for (const parse of [parseJscpd, parseRuffLint, parseEslintLint]) {
+      const r = parse(text);
+      expect(r === null || r.size >= 0).toBe(true);
+    }
+  },
+);
+
+test.prop([
+  fc.array(fc.tuple(fc.string({ minLength: 1, maxLength: 8 }), fc.nat(5)), { maxLength: 8 }),
+])("ruff の数は、指摘の数の合計と一致する", (rows) => {
+  const text = JSON.stringify(
+    rows.flatMap(([file, n]) => Array.from({ length: n }, () => ({ code: "E1", filename: file }))),
+  );
+  const r = parseRuffLint(text);
+  const total = [...(r ?? new Map<string, number>()).values()].reduce((a, b) => a + b, 0);
+  expect(total).toBe(rows.reduce((a, [, n]) => a + n, 0));
+});

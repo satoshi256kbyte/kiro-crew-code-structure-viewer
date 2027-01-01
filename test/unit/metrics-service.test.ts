@@ -80,6 +80,9 @@ describe("loadMetrics", () => {
         metrics: {
           coverage: { head: 90, base: 50 },
           complexity: { head: null, base: null },
+          duplication: { head: null, base: null },
+          lint: { head: null, base: null },
+          todo: { head: null, base: null },
         },
       },
     ]);
@@ -170,8 +173,12 @@ describe("loadMetrics", () => {
     });
     expect(value.unavailable).toEqual([
       { language: "python", metric: "coverage" },
+      { language: "python", metric: "duplication" },
+      { language: "python", metric: "lint" },
       { language: "typescript", metric: "coverage" },
       { language: "typescript", metric: "complexity" },
+      { language: "typescript", metric: "duplication" },
+      { language: "typescript", metric: "lint" },
     ]);
     expect(value.files.map((f) => f.metrics.coverage.head)).toEqual([null, null]);
   });
@@ -180,17 +187,25 @@ describe("loadMetrics", () => {
     expect(value.unavailable).toEqual([
       { language: "python", metric: "coverage" },
       { language: "python", metric: "complexity" },
+      { language: "python", metric: "duplication" },
+      { language: "python", metric: "lint" },
     ]);
   });
   it("レポートはあるが、そのファイルの数字がないときは、null で、unavailable に入れない", async () => {
     const { value } = await load({
       changes: [{ status: "M", path: "a.py" }],
-      branch: { "coverage.xml": cobertura("other.py", "0.5"), "radon.json": radon("other.py", 2) },
+      branch: {
+        "coverage.xml": cobertura("other.py", "0.5"),
+        "radon.json": radon("other.py", 2),
+        "jscpd-report.json": jscpd({ "other.py": 1 }),
+        "ruff.json": ruff({ "other.py": 1 }),
+      },
     });
     expect(value.unavailable).toEqual([]);
-    expect(value.files[0]?.metrics).toEqual({
+    expect(value.files[0]?.metrics).toMatchObject({
       coverage: { head: null, base: null },
       complexity: { head: null, base: null },
+      duplication: { head: null, base: null },
     });
   });
   it("基準のレポートの数字は、基準が読めないときや、ファイルがないとき null", async () => {
@@ -241,7 +256,7 @@ describe("loadMetrics", () => {
       ],
     });
     expect(value.files.map((f) => f.path)).toEqual(["ok.tsx"]);
-    expect(value.unavailable.map((u) => u.language)).toEqual(["typescript", "typescript"]);
+    expect(new Set(value.unavailable.map((u) => u.language))).toEqual(new Set(["typescript"]));
   });
   it("パスの順に返す", async () => {
     const { value } = await load({
@@ -325,7 +340,7 @@ describe("metric-catalog", () => {
     expect(languageOfPath(".py")).toBe("python");
   });
   it("探すパスは、リポジトリの中の相対パスで、読み取りが 1 つ以上ある", () => {
-    expect(SOURCES.length).toBe(4);
+    expect(SOURCES.length).toBe(8);
     for (const s of SOURCES) {
       expect(s.paths.length).toBeGreaterThan(0);
       expect(s.parsers.length).toBeGreaterThan(0);
@@ -338,5 +353,228 @@ describe("metric-catalog", () => {
   it("言語と指標の組は、重ならない", () => {
     const keys = SOURCES.map((s) => `${s.language}:${s.metric}`);
     expect(new Set(keys).size).toBe(keys.length);
+  });
+});
+
+const jscpd = (rows: Record<string, number>): string =>
+  JSON.stringify({
+    statistics: {
+      formats: {
+        python: {
+          sources: Object.fromEntries(
+            Object.entries(rows)
+              .filter(([path]) => path.endsWith(".py"))
+              .map(([path, percentage]) => [path, { percentage }]),
+          ),
+        },
+        typescript: {
+          sources: Object.fromEntries(
+            Object.entries(rows)
+              .filter(([path]) => path.endsWith(".ts"))
+              .map(([path, percentage]) => [path, { percentage }]),
+          ),
+        },
+      },
+    },
+  });
+const ruff = (rows: Record<string, number>): string =>
+  JSON.stringify(
+    Object.entries(rows).flatMap(([filename, n]) =>
+      Array.from({ length: n }, () => ({ code: "E501", filename: `/repo/${filename}` })),
+    ),
+  );
+const eslintLint = (rows: Record<string, number>): string =>
+  JSON.stringify(
+    Object.entries(rows).map(([path, n]) => ({
+      filePath: `/repo/${path}`,
+      messages: Array.from({ length: n }, () => ({ ruleId: "eqeqeq", severity: 2 })),
+    })),
+  );
+
+describe("重複コード", () => {
+  it("jscpd のレポートから、ファイルごとに、先頭と基準の割合を返す。Python と TypeScript で同じレポートを使う", async () => {
+    const { value } = await load({
+      changes: [
+        { status: "M", path: "lib/a.py" },
+        { status: "M", path: "src/b.ts" },
+        { status: "A", path: "lib/new.py" },
+      ],
+      branch: { "jscpd-report.json": jscpd({ "lib/a.py": 6.25, "src/b.ts": 1, "lib/new.py": 8 }) },
+      base: { "jscpd-report.json": jscpd({ "lib/a.py": 4.8, "src/b.ts": 1 }) },
+    });
+    const dup = Object.fromEntries(value.files.map((f) => [f.path, f.metrics.duplication]));
+    expect(dup).toEqual({
+      "lib/a.py": { head: 6.3, base: 4.8 },
+      "src/b.ts": { head: 1, base: 1 },
+      "lib/new.py": { head: 8, base: null },
+    });
+    expect(value.unavailable.filter((u) => u.metric === "duplication")).toEqual([]);
+  });
+  it("探すパスを順に読む(reports/、report/ も)", async () => {
+    for (const path of ["reports/jscpd-report.json", "report/jscpd-report.json"]) {
+      const { value } = await load({
+        changes: [{ status: "M", path: "lib/a.py" }],
+        branch: { [path]: jscpd({ "lib/a.py": 7 }) },
+      });
+      expect(value.files[0]?.metrics.duplication.head).toBe(7);
+    }
+  });
+  it("レポートがない言語は unavailable。行がないファイルは null(unavailable ではない)", async () => {
+    const none = await load({ changes: [{ status: "M", path: "lib/a.py" }] });
+    expect(none.value.unavailable).toContainEqual({ language: "python", metric: "duplication" });
+    expect(none.value.files[0]?.metrics.duplication).toEqual({ head: null, base: null });
+    const other = await load({
+      changes: [{ status: "M", path: "lib/a.py" }],
+      branch: { "jscpd-report.json": jscpd({ "lib/other.py": 3 }) },
+    });
+    expect(other.value.unavailable).not.toContainEqual({
+      language: "python",
+      metric: "duplication",
+    });
+    expect(other.value.files[0]?.metrics.duplication.head).toBeNull();
+  });
+});
+
+describe("リント", () => {
+  it("ruff(Python)は、行のないファイルを 0 にする。ESLint(TypeScript)は、行がなければ null", async () => {
+    const { value } = await load({
+      changes: [
+        { status: "M", path: "lib/a.py" },
+        { status: "M", path: "lib/fixed.py" },
+        { status: "M", path: "src/b.ts" },
+        { status: "M", path: "src/c.ts" },
+      ],
+      branch: {
+        "ruff.json": ruff({ "lib/a.py": 3 }),
+        "eslint-lint.json": eslintLint({ "src/b.ts": 2 }),
+      },
+      base: {
+        "ruff.json": ruff({ "lib/a.py": 5, "lib/fixed.py": 2 }),
+        "eslint-lint.json": eslintLint({ "src/b.ts": 2 }),
+      },
+    });
+    const lint = Object.fromEntries(value.files.map((f) => [f.path, f.metrics.lint]));
+    expect(lint).toEqual({
+      "lib/a.py": { head: 3, base: 5 },
+      "lib/fixed.py": { head: 0, base: 2 },
+      "src/b.ts": { head: 2, base: 2 },
+      "src/c.ts": { head: null, base: null },
+    });
+  });
+  it("基準のレポートがなければ、基準は null(0 にしない)", async () => {
+    const { value } = await load({
+      changes: [{ status: "M", path: "lib/a.py" }],
+      branch: { "ruff.json": ruff({ "lib/a.py": 1 }) },
+    });
+    expect(value.files[0]?.metrics.lint).toEqual({ head: 1, base: null });
+  });
+  it("空の ruff のレポートは、指摘が 0 件。ESLint の複雑度の規則は、数えない", async () => {
+    const empty = await load({
+      changes: [{ status: "M", path: "lib/a.py" }],
+      branch: { "ruff.json": "[]" },
+    });
+    expect(empty.value.files[0]?.metrics.lint.head).toBe(0);
+    expect(empty.value.unavailable).not.toContainEqual({ language: "python", metric: "lint" });
+    const { value } = await load({
+      changes: [{ status: "M", path: "src/b.ts" }],
+      branch: {
+        "eslint.json": JSON.stringify([
+          {
+            filePath: "/repo/src/b.ts",
+            messages: [{ ruleId: "complexity", message: "complexity of 12" }, { ruleId: "eqeqeq" }],
+          },
+        ]),
+      },
+    });
+    expect(value.files[0]?.metrics.lint.head).toBe(1);
+    expect(value.files[0]?.metrics.complexity.head).toBe(12);
+  });
+  it("レポートがないときは、言語ごとに unavailable", async () => {
+    const { value } = await load({
+      changes: [
+        { status: "M", path: "lib/a.py" },
+        { status: "M", path: "src/b.ts" },
+      ],
+    });
+    expect(value.unavailable).toEqual([
+      { language: "python", metric: "coverage" },
+      { language: "python", metric: "complexity" },
+      { language: "python", metric: "duplication" },
+      { language: "python", metric: "lint" },
+      { language: "typescript", metric: "coverage" },
+      { language: "typescript", metric: "complexity" },
+      { language: "typescript", metric: "duplication" },
+      { language: "typescript", metric: "lint" },
+    ]);
+  });
+  it("別の言語のレポート(ESLint の JSON を ruff の場所に)は、読めない", async () => {
+    const { value } = await load({
+      changes: [{ status: "M", path: "lib/a.py" }],
+      branch: { "ruff.json": eslintLint({ "lib/a.py": 1 }) },
+    });
+    expect(value.unavailable).toContainEqual({ language: "python", metric: "lint" });
+  });
+});
+
+describe("TODO", () => {
+  it("先頭と基準の、コミット済みの文字から数える。作業中のフォルダーは読まない", async () => {
+    const { value, reads } = await load({
+      changes: [
+        { status: "M", path: "lib/a.py" },
+        { status: "A", path: "lib/new.py" },
+        { status: "M", path: "src/same.ts" },
+      ],
+      branch: {
+        "lib/a.py": "# TODO a\n# FIXME b\n# hack c\n",
+        "lib/new.py": "# XXX\n# todo\n",
+        "src/same.ts": "// TODO x\n",
+      },
+      base: { "lib/a.py": "# TODO a\n", "src/same.ts": "// TODO y\n" },
+      work: { "lib/a.py": "# TODO TODO TODO TODO" },
+    });
+    expect(Object.fromEntries(value.files.map((f) => [f.path, f.metrics.todo]))).toEqual({
+      "lib/a.py": { head: 3, base: 1 },
+      "lib/new.py": { head: 2, base: 0 },
+      "src/same.ts": { head: 1, base: 1 },
+    });
+    expect(reads.some((r) => r === "work:lib/a.py")).toBe(false);
+    // 追加したファイルの基準は、読まない
+    expect(reads.some((r) => r.endsWith(":lib/new.py") && r.startsWith("base:"))).toBe(false);
+  });
+  it("読めない(ファイルがない、1 MB 超、NUL を含む)ときは null。unavailable には入らない", async () => {
+    const { value } = await load({
+      changes: [
+        { status: "M", path: "lib/missing.py" },
+        { status: "M", path: "lib/big.py" },
+        { status: "M", path: "lib/bin.py" },
+      ],
+      branch: { "lib/big.py": "a".repeat(1_000_001), "lib/bin.py": "TODO\0" },
+      base: { "lib/big.py": "x", "lib/bin.py": "x" },
+    });
+    expect(value.files.map((f) => f.metrics.todo)).toEqual([
+      { head: null, base: 0 },
+      { head: null, base: 0 },
+      { head: null, base: null },
+    ]);
+    expect(value.unavailable.some((u) => (u.metric as string) === "todo")).toBe(false);
+  });
+  it("当たった文字の周りの文は、応答に出ない", async () => {
+    const { value } = await load({
+      changes: [{ status: "M", path: "lib/a.py" }],
+      branch: { "lib/a.py": "# TODO: rotate password=hunter2\n" },
+      base: { "lib/a.py": "" },
+    });
+    expect(JSON.stringify(value)).not.toContain("hunter2");
+  });
+  it("100 ファイルの変更を、3 秒以内に返す(FR-012)", async () => {
+    const changes = Array.from({ length: 100 }, (_, i) => ({
+      status: "M" as const,
+      path: `pkg/t${String(i)}.py`,
+    }));
+    const texts = Object.fromEntries(changes.map((c) => [c.path, "# TODO\n".repeat(100)]));
+    const started = Date.now();
+    const { value } = await load({ changes, branch: texts, base: texts });
+    expect(Date.now() - started).toBeLessThan(3000);
+    expect(value.files.every((f) => f.metrics.todo.head === 100)).toBe(true);
   });
 });

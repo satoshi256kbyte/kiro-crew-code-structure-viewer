@@ -3,12 +3,15 @@
 import {
   parseCobertura,
   parseEslint,
+  parseEslintLint,
+  parseJscpd,
   parseLcov,
   parseLizard,
   parseRadon,
+  parseRuffLint,
   type ReportParser,
 } from "./metric-reports";
-import type { FileMetricId, Language } from "./metrics";
+import type { Language, ReportMetricId } from "./metrics";
 
 /** レポートの大きさの上限(文字数)。超えたら、ないのと同じに扱う。 */
 export const MAX_REPORT_CHARS = 10 * 1024 * 1024;
@@ -30,12 +33,19 @@ export function languageOfPath(path: string): Language | null {
 
 export interface ReportSource {
   readonly language: Language;
-  readonly metric: FileMetricId;
+  readonly metric: ReportMetricId;
   /** 探すパス(この順)。 */
   readonly paths: readonly string[];
   /** 読み取り(この順に試し、最初に読めたものを使う)。 */
   readonly parsers: readonly ReportParser[];
+  /**
+   * 読めたレポートに、そのファイルの行がないとき、0 として読む(指摘のあるファイルだけを書く形式。ruff)。
+   * false(既定)のときは、数字がない(不明)。
+   */
+  readonly absentIsZero?: boolean;
 }
+
+const JSCPD_PATHS = ["jscpd-report.json", "reports/jscpd-report.json", "report/jscpd-report.json"];
 
 export const SOURCES: readonly ReportSource[] = [
   { language: "python", metric: "coverage", paths: ["coverage.xml"], parsers: [parseCobertura] },
@@ -62,5 +72,20 @@ export const SOURCES: readonly ReportSource[] = [
       "reports/lizard.csv",
     ],
     parsers: [parseEslint, parseLizard],
+  },
+  { language: "python", metric: "duplication", paths: JSCPD_PATHS, parsers: [parseJscpd] },
+  { language: "typescript", metric: "duplication", paths: JSCPD_PATHS, parsers: [parseJscpd] },
+  {
+    language: "python",
+    metric: "lint",
+    paths: ["ruff.json", "reports/ruff.json"],
+    parsers: [parseRuffLint],
+    absentIsZero: true,
+  },
+  {
+    language: "typescript",
+    metric: "lint",
+    paths: ["eslint-lint.json", "reports/eslint-lint.json", "eslint.json", "reports/eslint.json"],
+    parsers: [parseEslintLint],
   },
 ];

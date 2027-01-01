@@ -176,6 +176,65 @@ export const parseEslint: ReportParser = (text) => {
   return out.size === 0 ? null : out;
 };
 
+/** jscpd の JSON。`statistics.formats.<言語>.sources.<ファイル>.percentage` を、小数第 1 位で読む(0〜100 の範囲だけ)。 */
+export const parseJscpd: ReportParser = (text) => {
+  const json = parseJson(text);
+  if (!isRecord(json)) return null;
+  const statistics = json["statistics"];
+  const formats = isRecord(statistics) ? statistics["formats"] : null;
+  if (!isRecord(formats)) return null;
+  const out = new Map<string, number>();
+  for (const format of Object.values(formats)) {
+    const sources = isRecord(format) ? format["sources"] : null;
+    if (!isRecord(sources)) continue;
+    for (const [path, stat] of Object.entries(sources)) {
+      const percentage = isRecord(stat) ? stat["percentage"] : null;
+      if (typeof percentage === "number" && percentage >= 0 && percentage <= 100) {
+        out.set(path, round1(percentage));
+      }
+    }
+  }
+  return out.size === 0 ? null : out;
+};
+
+/**
+ * `ruff check --output-format json` の JSON。`filename` ごとの、指摘の数。
+ * 空の配列は、指摘が 0 件のレポート(空の表)。配列でない、読める要素が 1 つもないときは null。
+ */
+export const parseRuffLint: ReportParser = (text) => {
+  const json = parseJson(text);
+  if (!Array.isArray(json)) return null;
+  const out = new Map<string, number>();
+  for (const item of json as unknown[]) {
+    const filename = isRecord(item) ? item["filename"] : null;
+    if (typeof filename === "string" && filename !== "") {
+      out.set(filename, (out.get(filename) ?? 0) + 1);
+    }
+  }
+  return json.length > 0 && out.size === 0 ? null : out;
+};
+
+/**
+ * ESLint の JSON(`-f json`)の、リントの数。`messages` の数を、ファイルごとに数える。
+ * `complexity` の規則のメッセージは、複雑度の指標のものなので、数えない。空の配列は、空の表。
+ */
+export const parseEslintLint: ReportParser = (text) => {
+  const json = parseJson(text);
+  if (!Array.isArray(json)) return null;
+  const out = new Map<string, number>();
+  for (const result of json as unknown[]) {
+    if (!isRecord(result)) continue;
+    const path = result["filePath"];
+    const messages = result["messages"];
+    if (typeof path !== "string" || path === "" || !Array.isArray(messages)) continue;
+    const count = (messages as unknown[]).filter(
+      (message) => !(isRecord(message) && message["ruleId"] === "complexity"),
+    ).length;
+    out.set(path, (out.get(path) ?? 0) + count);
+  }
+  return json.length > 0 && out.size === 0 ? null : out;
+};
+
 /** CSV の 1 行を、項目に分ける(`"` で囲んだ項目と、`""` に対応する)。 */
 export function splitCsvLine(line: string): string[] {
   const fields: string[] = [];

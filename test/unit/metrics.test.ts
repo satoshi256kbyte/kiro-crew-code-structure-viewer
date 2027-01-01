@@ -11,6 +11,8 @@ import {
   levelOf,
   METRIC_IDS,
   METRICS,
+  REPORT_METRICS,
+  shouldShowBadge,
 } from "../../src/core/metrics";
 
 describe("levelOf(目安)", () => {
@@ -89,19 +91,44 @@ describe("judge(色)", () => {
 });
 
 describe("指標の定義", () => {
-  it("3 つの指標があり、ファイルごとの指標は、カバレッジと複雑度", () => {
-    expect(METRIC_IDS).toEqual(["coverage", "complexity", "coupling"]);
-    expect(FILE_METRICS).toEqual(["coverage", "complexity"]);
+  it("指標は 6 つ。ファイルごとの指標は 5 つで、レポートを読むのは、TODO を除く 4 つ", () => {
+    expect(METRIC_IDS).toEqual([
+      "coverage",
+      "complexity",
+      "coupling",
+      "duplication",
+      "lint",
+      "todo",
+    ]);
+    expect(FILE_METRICS).toEqual(["coverage", "complexity", "duplication", "lint", "todo"]);
+    expect(REPORT_METRICS).toEqual(["coverage", "complexity", "duplication", "lint"]);
   });
   it("向きと目安の境が、docs/機能-指標.md のとおり", () => {
     expect(METRICS.coverage).toMatchObject({ higherIsBetter: true, good: 80, caution: 60 });
     expect(METRICS.complexity).toMatchObject({ higherIsBetter: false, good: 10, caution: 20 });
     expect(METRICS.coupling).toMatchObject({ higherIsBetter: false, good: 5, caution: 9 });
   });
+  it("重複コード(docs/機能-指標の残り.md): 3% 未満が良い、5% 未満が注意、5% 以上が悪い", () => {
+    expect(levelOf("duplication", 0)).toBe("good");
+    expect(levelOf("duplication", 2.9)).toBe("good");
+    expect(levelOf("duplication", 3)).toBe("caution");
+    expect(levelOf("duplication", 4.9)).toBe("caution");
+    expect(levelOf("duplication", 5)).toBe("bad");
+    expect(levelOf("duplication", 100)).toBe("bad");
+  });
+  it("リント: 0 件が良い、1〜9 件が注意、10 件以上が悪い", () => {
+    expect(levelOf("lint", 0)).toBe("good");
+    expect(levelOf("lint", 1)).toBe("caution");
+    expect(levelOf("lint", 9)).toBe("caution");
+    expect(levelOf("lint", 10)).toBe("bad");
+  });
 });
 
 describe("formatValue / formatDiff", () => {
-  it("カバレッジは % を付け、ほかは数字だけ", () => {
+  it("カバレッジと重複コードは % を付け、ほかは数字だけ", () => {
+    expect(formatValue("duplication", 6.2)).toBe("6.2%");
+    expect(formatValue("lint", 3)).toBe("3");
+    expect(formatValue("todo", 0)).toBe("0");
     expect(formatValue("coverage", 85)).toBe("85%");
     expect(formatValue("coverage", 85.5)).toBe("85.5%");
     expect(formatValue("complexity", 12)).toBe("12");
@@ -159,5 +186,72 @@ describe("fileCouplings", () => {
   });
   it("クラスがなければ空", () => {
     expect(fileCouplings([]).size).toBe(0);
+  });
+});
+
+describe("重複コード、リント、TODO の色", () => {
+  it("増えたら赤、減ったら緑(3 つとも、低いほど良い)", () => {
+    expect(judge("duplication", 6.2, 4.8)).toBe("red");
+    expect(judge("duplication", 1, 4.8)).toBe("green");
+    expect(judge("lint", 3, 1)).toBe("red");
+    expect(judge("lint", 0, 2)).toBe("green");
+    expect(judge("todo", 3, 1)).toBe("red");
+    expect(judge("todo", 1, 3)).toBe("green");
+  });
+  it("基準と同じか不明なら、重複コードとリントは目安で決める", () => {
+    expect(judge("duplication", 6, null)).toBe("red");
+    expect(judge("duplication", 4, 4)).toBe("yellow");
+    expect(judge("duplication", 1, null)).toBe("green");
+    expect(judge("lint", 5, null)).toBe("yellow");
+    expect(judge("lint", 0, 0)).toBe("green");
+  });
+  it("TODO は、基準と同じか不明のとき、灰色(目安がない)", () => {
+    expect(judge("todo", 3, 3)).toBe("gray");
+    expect(judge("todo", 3, null)).toBe("gray");
+    expect(judge("todo", null, 3)).toBe("gray");
+  });
+  it("差の文字は、重複コードに pt を付け、リントと TODO は数字だけ", () => {
+    expect(formatDiff("duplication", 1.4)).toBe("+1.4pt");
+    expect(formatDiff("duplication", -0.5)).toBe("-0.5pt");
+    expect(formatDiff("lint", -2)).toBe("-2");
+    expect(formatDiff("todo", 2)).toBe("+2");
+  });
+  it("重複コードの差は、小数第 1 位で丸める", () => {
+    expect(diffOf("duplication", 6.2, 4.8)).toBe(1.4);
+    expect(diffOf("duplication", 5.04, 5)).toBe(0);
+  });
+});
+
+describe("shouldShowBadge(バッジを出す条件)", () => {
+  it("カバレッジと複雑度は、数字があれば、いつも出す(005 のまま)", () => {
+    expect(shouldShowBadge("coverage", 70, null)).toBe(true);
+    expect(shouldShowBadge("complexity", 3, 3)).toBe(true);
+    expect(shouldShowBadge("coverage", null, null)).toBe(true);
+  });
+  it("重複コード: 5% 以上か、変わったときだけ", () => {
+    expect(shouldShowBadge("duplication", 5, null)).toBe(true);
+    expect(shouldShowBadge("duplication", 4.9, null)).toBe(false);
+    expect(shouldShowBadge("duplication", 4.9, 4.9)).toBe(false);
+    expect(shouldShowBadge("duplication", 4.9, 3)).toBe(true);
+    expect(shouldShowBadge("duplication", 1, 3)).toBe(true);
+    expect(shouldShowBadge("duplication", 6, 6)).toBe(true);
+  });
+  it("リント: 1 件以上か、変わったときだけ", () => {
+    expect(shouldShowBadge("lint", 0, 0)).toBe(false);
+    expect(shouldShowBadge("lint", 0, null)).toBe(false);
+    expect(shouldShowBadge("lint", 0, 2)).toBe(true);
+    expect(shouldShowBadge("lint", 1, null)).toBe(true);
+    expect(shouldShowBadge("lint", 2, 2)).toBe(true);
+  });
+  it("TODO: 基準があり、数が変わったときだけ", () => {
+    expect(shouldShowBadge("todo", 3, 3)).toBe(false);
+    expect(shouldShowBadge("todo", 3, 1)).toBe(true);
+    expect(shouldShowBadge("todo", 0, 2)).toBe(true);
+    expect(shouldShowBadge("todo", 3, null)).toBe(false);
+  });
+  it("数字がない(未取得、不明)ときは、重複コード、リント、TODO は出さない", () => {
+    expect(shouldShowBadge("duplication", null, 5)).toBe(false);
+    expect(shouldShowBadge("lint", null, 5)).toBe(false);
+    expect(shouldShowBadge("todo", null, 5)).toBe(false);
   });
 });

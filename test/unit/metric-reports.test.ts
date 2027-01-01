@@ -3,9 +3,12 @@ import {
   bindReport,
   parseCobertura,
   parseEslint,
+  parseEslintLint,
+  parseJscpd,
   parseLcov,
   parseLizard,
   parseRadon,
+  parseRuffLint,
   parseReport,
   splitCsvLine,
 } from "../../src/core/metric-reports";
@@ -275,5 +278,130 @@ describe("bindReport", () => {
   it("一致するものがないときは、空", () => {
     expect(bindReport(values({}), ["a.py"]).size).toBe(0);
     expect(bindReport(values({ "b.py": 1 }), ["a.py"]).size).toBe(0);
+  });
+});
+
+describe("parseJscpd", () => {
+  const report = (formats: unknown): string => JSON.stringify({ statistics: { formats } });
+  it("言語ごとの sources の、ファイルごとの percentage を、小数第 1 位で読む", () => {
+    const r = parseJscpd(
+      report({
+        python: { sources: { "lib/a.py": { percentage: 6.25 } } },
+        typescript: {
+          sources: { "src/b.ts": { percentage: 0 }, "src/c.ts": { percentage: 12.34 } },
+        },
+      }),
+    );
+    expect(entries(r)).toEqual([
+      ["lib/a.py", 6.3],
+      ["src/b.ts", 0],
+      ["src/c.ts", 12.3],
+    ]);
+  });
+  it("形が違う、壊れている、数字が範囲外、ファイルがないときは、読み捨てるか null", () => {
+    expect(parseJscpd("not json")).toBeNull();
+    expect(parseJscpd("[]")).toBeNull();
+    expect(parseJscpd("{}")).toBeNull();
+    expect(parseJscpd(report({}))).toBeNull();
+    expect(parseJscpd(report({ python: {} }))).toBeNull();
+    expect(parseJscpd(report({ python: { sources: [] } }))).toBeNull();
+    expect(parseJscpd(report(null))).toBeNull();
+    expect(
+      entries(
+        parseJscpd(
+          report({
+            python: {
+              sources: {
+                "a.py": { percentage: -1 },
+                "b.py": { percentage: 101 },
+                "c.py": { percentage: "5" },
+                "d.py": null,
+                "e.py": { percentage: 5 },
+              },
+            },
+          }),
+        ),
+      ),
+    ).toEqual([["e.py", 5]]);
+  });
+});
+
+describe("parseRuffLint", () => {
+  it("filename ごとに、指摘の数を数える", () => {
+    const r = parseRuffLint(
+      JSON.stringify([
+        { code: "E501", filename: "/r/lib/a.py" },
+        { code: "F401", filename: "/r/lib/a.py" },
+        { code: "F401", filename: "/r/lib/b.py" },
+      ]),
+    );
+    expect(entries(r)).toEqual([
+      ["/r/lib/a.py", 2],
+      ["/r/lib/b.py", 1],
+    ]);
+  });
+  it("空の配列は、指摘が 0 件のレポート(空の表)", () => {
+    expect(entries(parseRuffLint("[]"))).toEqual([]);
+    expect(parseRuffLint("[]")).not.toBeNull();
+  });
+  it("形が違う(ESLint など)、壊れている、オブジェクトは null。filename のない要素は読み捨てる", () => {
+    expect(parseRuffLint("x")).toBeNull();
+    expect(parseRuffLint("{}")).toBeNull();
+    expect(parseRuffLint(JSON.stringify([{ filePath: "a.ts", messages: [] }]))).toBeNull();
+    expect(parseRuffLint(JSON.stringify([1, null, "s"]))).toBeNull();
+    expect(
+      entries(parseRuffLint(JSON.stringify([{ code: "E1", filename: "a.py" }, { code: "E2" }, 3]))),
+    ).toEqual([["a.py", 1]]);
+  });
+});
+
+describe("parseEslintLint", () => {
+  it("messages の数を、ファイルごとに数える(エラーも警告も)。complexity の規則は数えない", () => {
+    const r = parseEslintLint(
+      JSON.stringify([
+        {
+          filePath: "/r/src/a.ts",
+          messages: [
+            { ruleId: "no-unused-vars", severity: 1 },
+            { ruleId: "eqeqeq", severity: 2 },
+            { ruleId: "complexity", severity: 1, message: "complexity of 12" },
+            { ruleId: null, severity: 2, message: "Parsing error" },
+          ],
+        },
+        { filePath: "/r/src/b.ts", messages: [] },
+      ]),
+    );
+    expect(entries(r)).toEqual([
+      ["/r/src/a.ts", 3],
+      ["/r/src/b.ts", 0],
+    ]);
+  });
+  it("空の配列は、空の表。形が違う、壊れているときは null。読めない要素は読み捨てる", () => {
+    expect(entries(parseEslintLint("[]"))).toEqual([]);
+    expect(parseEslintLint("[]")).not.toBeNull();
+    expect(parseEslintLint("x")).toBeNull();
+    expect(parseEslintLint("{}")).toBeNull();
+    expect(parseEslintLint(JSON.stringify([{ code: "E1", filename: "a.py" }]))).toBeNull();
+    expect(
+      entries(
+        parseEslintLint(
+          JSON.stringify([
+            { filePath: 1, messages: [] },
+            { filePath: "a.ts", messages: "no" },
+            { filePath: "b.ts", messages: [{ ruleId: "x" }, "s", null] },
+            null,
+          ]),
+        ),
+      ),
+    ).toEqual([["b.ts", 3]]);
+  });
+  it("同じファイルが複数あるときは、合計する", () => {
+    const r = parseEslintLint(
+      JSON.stringify([
+        { filePath: "a.ts", messages: [{ ruleId: "x" }] },
+        { filePath: "a.ts", messages: [{ ruleId: "y" }, { ruleId: "complexity" }] },
+      ]),
+    );
+    expect(entries(r)).toEqual([["a.ts", 2]]);
   });
 });

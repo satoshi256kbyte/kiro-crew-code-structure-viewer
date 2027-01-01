@@ -1,11 +1,27 @@
 // 指標の定義と、目安、色の決め方。ここには、ファイルの読み書きも、画面の文字もない。
 // 指標を足すときは、`MetricId` と `METRICS` に 1 行ずつ足す(docs/機能-指標.md、specs/005-metrics-core/plan.md)。
 
-export const METRIC_IDS = ["coverage", "complexity", "coupling"] as const;
+export const METRIC_IDS = [
+  "coverage",
+  "complexity",
+  "coupling",
+  "duplication",
+  "lint",
+  "todo",
+] as const;
 export type MetricId = (typeof METRIC_IDS)[number];
 
-/** ファイルごとに、レポートから読む指標。結合度は、クラスごとにクラス図から数えるので、ここに入らない。 */
-export const FILE_METRICS = ["coverage", "complexity"] as const satisfies readonly MetricId[];
+/** ファイルごとに、既存のレポートから読む指標。案内と「使わない」の対象。TODO は、文字を数えるので、入らない。 */
+export const REPORT_METRICS = [
+  "coverage",
+  "complexity",
+  "duplication",
+  "lint",
+] as const satisfies readonly MetricId[];
+export type ReportMetricId = (typeof REPORT_METRICS)[number];
+
+/** ファイルごとの指標。結合度は、クラスごとにクラス図から数えるので、ここに入らない。 */
+export const FILE_METRICS = [...REPORT_METRICS, "todo"] as const satisfies readonly MetricId[];
 export type FileMetricId = (typeof FILE_METRICS)[number];
 
 /** 指標を出す言語。 */
@@ -31,6 +47,11 @@ export const METRICS: Readonly<Record<MetricId, MetricDefinition>> = {
   coverage: { higherIsBetter: true, good: 80, caution: 60, decimals: 1 },
   complexity: { higherIsBetter: false, good: 10, caution: 20, decimals: 0 },
   coupling: { higherIsBetter: false, good: 5, caution: 9, decimals: 0 },
+  // 3% 未満が良い、5% 未満が注意(小数第 1 位で比べるので、2.9 と 4.9 が境)
+  duplication: { higherIsBetter: false, good: 2.9, caution: 4.9, decimals: 1 },
+  lint: { higherIsBetter: false, good: 0, caution: 9, decimals: 0 },
+  // TODO に目安はない(judge が、変化がないときは灰色にする)。ここの値は使わない
+  todo: { higherIsBetter: false, good: 0, caution: 0, decimals: 0 },
 };
 
 /** 数字を、目安に当てはめる。 */
@@ -64,17 +85,50 @@ export function judge(id: MetricId, head: number | null, base: number | null): T
   if (diff !== null && diff !== 0) {
     return diff > 0 === METRICS[id].higherIsBetter ? "green" : "red";
   }
-  return LEVEL_TONE[levelOf(id, head)];
+  return id === "todo" ? "gray" : LEVEL_TONE[levelOf(id, head)];
 }
 
-/** 数字の文字。カバレッジは % を付ける。 */
-export const formatValue = (id: MetricId, value: number): string =>
-  id === "coverage" ? `${String(value)}%` : String(value);
+/** 基準があり、差が 0 でないとき true(丸めた差で見る)。 */
+const changed = (id: MetricId, head: number, base: number | null): boolean => {
+  const diff = diffOf(id, head, base);
+  return diff !== null && diff !== 0;
+};
 
-/** 差の文字。正は `+`、負は `-`、0 は `±`。カバレッジは、ポイント(pt)を付ける。 */
+/**
+ * 変更ツリーの行に、バッジを出すか。カバレッジと複雑度は、数字があれば出す(005)。
+ * 重複コードは 5% 以上か変わったとき、リントは 1 件以上か変わったとき、TODO は変わったときだけ。数字がなければ、出さない。
+ */
+export function shouldShowBadge(
+  id: FileMetricId,
+  head: number | null,
+  base: number | null,
+): boolean {
+  if (head === null) return id === "coverage" || id === "complexity";
+  switch (id) {
+    case "duplication":
+      return head >= DUPLICATION_BADGE_FROM || changed(id, head, base);
+    case "lint":
+      return head >= 1 || changed(id, head, base);
+    case "todo":
+      return changed(id, head, base);
+    default:
+      return true;
+  }
+}
+
+/** 重複コードのバッジを、変化がなくても出す境の割合(%)。 */
+const DUPLICATION_BADGE_FROM = 5;
+
+const PERCENT: ReadonlySet<MetricId> = new Set<MetricId>(["coverage", "duplication"]);
+
+/** 数字の文字。カバレッジと重複コードは % を付ける。 */
+export const formatValue = (id: MetricId, value: number): string =>
+  PERCENT.has(id) ? `${String(value)}%` : String(value);
+
+/** 差の文字。正は `+`、負は `-`、0 は `±`。カバレッジと重複コードは、ポイント(pt)を付ける。 */
 export function formatDiff(id: MetricId, diff: number): string {
   const sign = diff > 0 ? "+" : diff < 0 ? "-" : "±";
-  return `${sign}${String(Math.abs(diff))}${id === "coverage" ? "pt" : ""}`;
+  return `${sign}${String(Math.abs(diff))}${PERCENT.has(id) ? "pt" : ""}`;
 }
 
 /** 結合度の、基準からの変化の見せ方。基準がない(null)、または数えられないときは null。 */
