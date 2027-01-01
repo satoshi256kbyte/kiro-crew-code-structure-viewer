@@ -1,12 +1,12 @@
 {
-  "name": "repo-structure-viewer",
+  "name": "kiro-crew-code-structure-viewer",
   "description": "Git リポジトリの構成、差分、クラス図、指標を見る",
   "version": "0.0.1",
   "private": true,
   "license": "UNLICENSED",
   "repository": {
     "type": "git",
-    "url": "https://github.com/satoshi256kbyte/repo-structure-viewer.git"
+    "url": "https://github.com/satoshi256kbyte/kiro-crew-code-structure-viewer.git"
   },
   "packageManager": "pnpm@12.30.1",
   "engines": {

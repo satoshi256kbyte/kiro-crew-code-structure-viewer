@@ -5,17 +5,17 @@ Kiro Crew のための、たくさんの Git リポジトリの、ディレク�
 
 いまは土台だけです。機能は、Spec Kit の順番で足します。
 最初の見た目の見本(モック)は、リポジトリには入れず、GitHub のアーティファクトにあります
-([実行](https://github.com/satoshi256kbyte/repo-structure-viewer/actions/runs/53095499735) の `mock-…`)。
+([実行](https://github.com/satoshi256kbyte/kiro-crew-code-structure-viewer/actions/runs/53095499735) の `mock-…`)。
 開発する人向けの説明は、CONTRIBUTING.md にあります。
 
 ## 起動
 
 ```bash
-docker build -t repo-structure-viewer .
-docker run -d --name repo-structure-viewer \
+docker build -t kiro-crew-code-structure-viewer .
+docker run -d --name kiro-crew-code-structure-viewer \
   -p 127.0.0.1:8080:8080 \
   -v /path/to/repos:/repos:ro \
-  repo-structure-viewer
+  kiro-crew-code-structure-viewer
 ```
 
 ブラウザで `http://127.0.0.1:8080/` を開きます。

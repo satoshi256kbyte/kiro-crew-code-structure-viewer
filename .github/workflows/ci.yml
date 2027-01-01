@@ -154,12 +154,12 @@ jobs:
       - name: Dockerfile の検査
         run: ./hadolint Dockerfile
       - name: イメージのビルド
-        run: docker build --tag repo-structure-viewer:ci .
+        run: docker build --tag kiro-crew-code-structure-viewer:ci .
       - name: 起動の確かめ(非 root、/healthz、停止)
         run: |
           set -eu
           docker run --detach --name rsv-ci --publish 127.0.0.1:8080:8080 \
-            --volume "${PWD}/test/fixtures:/repos:ro" repo-structure-viewer:ci
+            --volume "${PWD}/test/fixtures:/repos:ro" kiro-crew-code-structure-viewer:ci
           for _ in $(seq 1 30); do
             status="$(docker inspect --format '{{.State.Health.Status}}' rsv-ci)"
             [ "${status}" = healthy ] && break
