@@ -29,7 +29,7 @@ export function createGitPort(repo: string): GitPort {
   function run(args: readonly string[]): Promise<RunResult> {
     return new Promise((resolve, reject) => {
       // 読み取り専用で渡されたフォルダーは、持ち主が違うことがある。その場合も読めるよう、この呼び出しだけで許す
-      const full = ["--no-pager", "-c", `safe.directory=${repo}`, ...args];
+      const full = ["--no-pager", "--literal-pathspecs", "-c", `safe.directory=${repo}`, ...args];
       execFile(
         "git",
         full,
@@ -81,6 +81,20 @@ export function createGitPort(repo: string): GitPort {
         mustRun([...common, "--numstat", range, "--"]),
       ]);
       return { nameStatus, numstat };
+    },
+    async fileDiff(base, branch, path) {
+      // 前後の行を十分に付けて、ファイル全体に変更の印が付いた形で読む。パスは -- のあとに置き、パターンとして読ませない
+      const range = `refs/heads/${base}...refs/heads/${branch}`;
+      return mustRun([
+        "diff",
+        "--no-ext-diff",
+        "--no-textconv",
+        "--no-renames",
+        "--unified=1000000",
+        range,
+        "--",
+        path,
+      ]);
     },
   };
 }

@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createGitPort } from "../../src/adapters/git";
 import { loadChangeTree } from "../../src/core/change-tree-service";
+import { loadFileDiff } from "../../src/core/file-diff-service";
 import { buildChangeTreeRepo, git } from "../fixtures/change-tree";
 
 let root: string;
@@ -121,5 +122,84 @@ describe("大きな変更", () => {
       value: { changes: { totals: { files: 1000, additions: 2000 } } },
     });
     expect(elapsed).toBeLessThan(3000);
+  });
+});
+
+describe("fileDiff", () => {
+  it("更新のファイルは、前後の行を含めて、全体に変更の印が付いた形で返す", async () => {
+    const out = await createGitPort(repo).fileDiff("main", "feature/diff", "src/long.txt");
+    expect(out).toContain("@@ -1,30 +1,31 @@");
+    expect(out).toContain("-line 3\n+line 3 changed\n");
+    expect(out).toContain(" line 15\n");
+    expect(out).toContain("+line 28b\n");
+  });
+  it("分かれたところからの差を返す(main が進めた変更は入らない)", async () => {
+    expect(await createGitPort(repo).fileDiff("main", "feature/tree", "README.md")).toBe("");
+  });
+  it("削除、追加のファイルも読める。日本語と空白のパスも読める", async () => {
+    const port = createGitPort(repo);
+    expect(await port.fileDiff("main", "feature/tree", "src/old.ts")).toContain("@@ -1,2 +0,0 @@");
+    expect(await port.fileDiff("main", "feature/tree", "src/new.ts")).toContain("@@ -0,0 +1,4 @@");
+    expect(await port.fileDiff("main", "feature/tree", "docs/日本語 ファイル.md")).toContain("+あ");
+  });
+  it("パスを、パターンとして読まない(`*` や `:(glob)` で、ほかのファイルを読まない)", async () => {
+    const port = createGitPort(repo);
+    expect(await port.fileDiff("main", "feature/tree", "src/*.ts")).toBe("");
+    expect(await port.fileDiff("main", "feature/tree", ":(glob)**/*.ts")).toBe("");
+  });
+  it("- で始まる名前のファイルも、オプションとして読まれない", async () => {
+    const weird = join(root, "weird-file");
+    buildChangeTreeRepo(weird);
+    writeFileSync(join(weird, "--stat"), "x\n");
+    git(weird, "add", "-A");
+    git(weird, "commit", "-q", "-m", "weird");
+    expect(await createGitPort(weird).fileDiff("main", "feature/tree", "--stat")).toContain("+x\n");
+  });
+  it("git が失敗したら、中身を含まないエラーにする", async () => {
+    await expect(createGitPort(repo).fileDiff("main", "nope", "a")).rejects.toThrow(
+      /^git diff failed$/,
+    );
+  });
+  it("実際のリポジトリから、差分とファイル全体を組み立てる", async () => {
+    const port = createGitPort(repo);
+    const diff = await loadFileDiff(port, "feature/diff", "src/long.txt", undefined);
+    if (!diff.ok) throw new Error("ok");
+    expect(diff.value.hunks.map((h) => h.lines.length)).toEqual([7, 6]);
+    const whole = await loadFileDiff(port, "feature/diff", "src/long.txt", "file");
+    if (!whole.ok) throw new Error("ok");
+    expect(whole.value.hunks[0]?.lines).toHaveLength(32);
+  });
+  it("変更ツリーの外のパスは、実際のリポジトリでも断る(リポジトリの外を読まない)", async () => {
+    const port = createGitPort(repo);
+    for (const p of ["../x", "/etc/passwd", "README.md", "src/*"]) {
+      expect(await loadFileDiff(port, "feature/tree", p, undefined)).toMatchObject({
+        ok: false,
+      });
+    }
+  });
+  it("秘密と、文字でないファイルは、中身を返さない", async () => {
+    const port = createGitPort(repo);
+    expect(await loadFileDiff(port, undefined, ".env", "file")).toMatchObject({
+      value: { reason: "sensitive", hunks: [] },
+    });
+    expect(await loadFileDiff(port, undefined, "assets/logo.png", undefined)).toMatchObject({
+      value: { reason: "binary", hunks: [] },
+    });
+  });
+  it("5,000 行のファイルを、1 秒以内に返す(SC-001)", async () => {
+    const big = join(root, "big-file");
+    buildChangeTreeRepo(big);
+    git(big, "checkout", "-q", "-b", "feature/bigfile", "main");
+    writeFileSync(
+      join(big, "big.txt"),
+      Array.from({ length: 5000 }, (_, i) => `line ${String(i)}\n`).join(""),
+    );
+    git(big, "add", "-A");
+    git(big, "commit", "-q", "-m", "big");
+    const started = performance.now();
+    const r = await loadFileDiff(createGitPort(big), "feature/bigfile", "big.txt", "file");
+    const elapsed = performance.now() - started;
+    expect(r).toMatchObject({ ok: true, value: { truncated: false } });
+    expect(elapsed).toBeLessThan(1000);
   });
 });
