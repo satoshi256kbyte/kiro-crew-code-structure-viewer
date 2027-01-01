@@ -36,6 +36,33 @@
 
 一覧(`ENTRIES`)の並びが、危険度の順。分類の順(`CATEGORIES`)は、分類の並び。一覧の中の分類の並びは、`CATEGORIES` の順と同じでなければならない(ユニットテストで確かめる)。
 
+## 分類の順(画面の状態。追加)
+
+`CategoryId[]`。`CATEGORIES`(初期の順)の並べ替え。すべての既知の分類を、1 回ずつ含む。
+
+| 操作 | 結果 |
+| --- | --- |
+| `readOrder(raw)` | 覚えた文字から、順を作る。壊れた値は初期の順。知らない分類と重なりは捨て、ない分類は、初期の順で最後に足す |
+| `serializeOrder(order)` | 覚える文字。初期の順と同じときは `null`(鍵を消す) |
+| `moveCategory(order, id, -1 or 1)` | 1 つ上(下)に動かす。端は、動かさない |
+| `sortByOrder(items, order)` | 分類の位置、同じ分類の中は、キーワードの初期の順。知らない分類は最後 |
+| `positionOf(order, id)` | 1 から始まる位置(説明の「危険度 N/12」) |
+
+保存: `localStorage` の `rsv.keyword-order`([docs/設定.md](../../docs/設定.md))。API の形は、変わらない。
+
+## KeywordSettings(編集。追加)
+
+| 項目 | 型 | 意味 |
+| --- | --- | --- |
+| `disabled` | string[] | 数えない、標準のキーワードの名前。重ならない。標準にある名前だけ |
+| `custom` | CustomKeyword[] | 足したキーワード。50 件まで |
+
+`CustomKeyword`: `keyword`(名前 1〜40 文字)、`category`(標準の分類の名前か、`x:<名前 1〜30 文字>`)、
+`language`(`all` / `python` / `typescript`)、`text`(探す文字 1〜100 文字)。
+形と決まりは [docs/API.md](../../docs/API.md) の `POST /api/keywords`。ブラウザには、`rsv.keyword-settings` に、同じ形で覚える。
+
+`Catalog`(内部): 数える一覧。項目は、名前、分類、言語ごとの `RegExp` か文字列。`rank`(名前から、初期の位置)、`categories`(初期の分類の並び)を持つ。
+
 ## 決まり
 
 - 色(`toneOf`): `head > base` は `red`、`head < base` は `green`、同じは `gray`。

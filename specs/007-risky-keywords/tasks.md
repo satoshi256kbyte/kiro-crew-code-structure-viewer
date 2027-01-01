@@ -34,6 +34,23 @@
 - [x] T031 `src/web/`(バッジ、省略の押しボタン、まとめ、説明、行の並び)と `style.css` を実装する
 - [x] T032 E2E を、この機能の spec だけで動かし、緑にする
 
+## Phase 4b: 危険度の順を変える(追加)
+
+- [ ] T050 [P] 赤: `test/unit/keyword-order.test.ts`、`test/property/keyword-order.test.ts`
+  (`readOrder`: 壊れた値、知らない分類、重なり、ない分類を足す。`serializeOrder`: 初期の順は null。`moveCategory`: 端、往復。`sortByOrder`: 分類の順、分類の中の順、知らない分類は最後)
+- [ ] T051 `src/core/keyword-order.ts` を実装し、緑にする
+- [ ] T055 [P] 赤: `test/unit/keyword-settings.test.ts`、`test/property/keyword-settings.test.ts`
+  (`validateSettings`: 空、長さ、件数、制御文字、名前の重なり、探す文字の重なり、知らない標準の名前、知らない項目。
+  `readSettings`: 壊れた値、合わない項目は捨てる。`buildCatalog`: 並び、外す、足す。
+  `countLiteral`: 大文字・小文字、重ならない、正規表現の記号、`ı`、長い入力の速さ)
+- [ ] T056 `src/core/keyword-settings.ts`、`src/core/keywords.ts`(一覧を引数に)、`src/core/keywords-service.ts`(編集を受ける)、
+  `src/core/keyword-catalog.ts`(`i` フラグ)を実装し、緑にする
+- [ ] T057 赤と緑: `test/unit/keywords-app.test.ts`(`POST /api/keywords`: 形、400、415、64 KB、`ref`)、`src/server/app.ts`
+- [ ] T052 赤: E2E `test/e2e-web/注意キーワード/keyword-order.spec.ts`、`keyword-settings.spec.ts`
+  (順の 5 個と、編集の 8 個のシナリオ。名前は id と同じ)。`test/unit/keyword-text.test.ts`(説明の順位が、渡した順の位置)
+- [ ] T053 `src/web/`(`use-keyword-order.ts`、`KeywordOrderEditor.tsx`、`KeywordSummary.tsx`、`KeywordBadges.tsx`、`ChangeTree.tsx`、`keyword-text.ts`、`style.css`)を実装する
+- [ ] T054 E2E を、この機能の spec だけで動かし、緑にする
+
 ## Phase 5: 仕上げ
 
 - [x] T040 既存の E2E(変更ツリー)が、この機能で変わらないことを確かめる(変更ツリーの spec)
@@ -62,7 +79,16 @@ T001 → T030。T010 → T011。T012 → T013。T011、T013 → T014 → T015。
 | FR-011 | T014 |
 | FR-012 | T030(ファイル名の記号) |
 | FR-013 | T012、T014 |
-| SC-001 | T030、T032 |
+| FR-014 | T052、T053 |
+| FR-018 | T055、T056、T057、T052 |
+| FR-019 | T055、T057、T052 |
+| FR-020 | T055、T056、T052 |
+| FR-021 | T052、T053 |
+| FR-022 | T052、T053 |
+| FR-015 | T050、T052 |
+| FR-016 | T050、T052 |
+| FR-017 | T050、T052 |
+| SC-001 | T030、T032、T054 |
 | SC-002 | T041 |
 | SC-003 | T014 |
 | SC-004 | T010 |

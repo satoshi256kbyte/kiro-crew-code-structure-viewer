@@ -14,7 +14,13 @@
 - `src/core/keywords.ts`: 数える(`countKeywords`)、増減の文字(`formatChange`)、色(`toneOf`)、上位の選び方(`pickTop`)、合計(`sumCounts`)。純粋な関数
 - `src/core/map-limit.ts`: 同時に動かす数を絞る小さな関数(クラス図のものと同じ。006 と触れ合わないよう、別のファイルに置く。まとめるのは、あとの片付け)
 - `src/core/keywords-service.ts`: `loadKeywords`(ブランチの決定、変更したファイルの絞り込み、基準と選んだブランチの読み取り、集計、上限)
-- `src/server/app.ts`: `GET /api/keywords`(既存のルートに 1 つ足す。`GitPort` だけを使う)
+- `src/core/keyword-settings.ts`: 利用者の編集(外す、足す)の、型、上限、確認(`validateSettings` 厳しい版、`readSettings` 読み捨てる版)、数える一覧の組み立て(`buildCatalog`)、文字どおりの数え方(`countLiteral`)
+- `src/server/app.ts`: `GET /api/keywords`、`POST /api/keywords`(既存のルートに足す。`GitPort` だけを使う。
+  本文は 64 KB まで、`application/json` だけ)
+- `src/core/keyword-order.ts`: 分類の順(`readOrder` 覚えた文字の読み取りと整え、`serializeOrder`、`moveCategory`、`sortByOrder`、`positionOf`)。純粋な関数
+- `src/web/use-keyword-order.ts`: 順を、ブラウザの `localStorage`(`rsv.keyword-order`)から読み、書く。画面の状態にする
+- `src/web/KeywordOrderEditor.tsx`: 設定の画面(危険度の順、キーワードを足す、外す、初期に戻す、入力欄のそばの説明)
+- `src/web/use-keyword-settings.ts`: 編集を、`localStorage`(`rsv.keyword-settings`)から読み、書く。`use-keyword-order.ts` と同じ作り
 - `src/web/KeywordBadges.tsx`(行のバッジと、省略の押しボタン)、`KeywordSummary.tsx`(まとめ)、`keyword-text.ts`(分類の名前と説明の文)、
   `ChangeTree.tsx`(行の末尾に足す。読み込みは `useApi`)、`style.css`(色と、省略のボタン)
 
@@ -24,7 +30,7 @@
 
 **Primary Dependencies**: 変更なし
 
-**Storage**: なし(constitution VI)。展開の状態は、画面の一時の状態で、どこにも書かない
+**Storage**: なし(constitution VI)。展開の状態は、画面の一時の状態で、どこにも書かない。分類の順だけ、ブラウザの `localStorage`(`rsv.keyword-order`)
 
 **Testing**: Vitest、fast-check、Playwright。対象は `test/fixtures/change-tree.ts` の小さなリポジトリ
 (`feature/keywords`、`feature/nokeywords` を足す)
@@ -56,6 +62,21 @@
 | まとめを、画面が、行の数から足す | 退ける | 危険度の順と、合計の決まりが、2 か所に割れる。サーバーの `summary` を使う |
 | 展開の状態を、ブラウザに覚える | 退ける | 依頼は、見るための操作で、覚える価値が低い。書き込み先を増やさない |
 | 読めない、大きすぎるファイルを、黙って除く | 退ける | 省略に気づけない。`notes.unreadableFiles` で出す |
+| 利用者のキーワードを、正規表現で受ける | 退ける | 入力から正規表現を作ると、遅くなる入力(ReDoS)と、構文エラーが入る。文字どおりの検索(`indexOf`)で足りる(依頼) |
+| 利用者のキーワードを、文字どおりに、`indexOf` で数える | **採用** | 時間が、文字の長さに比例する。入力は、100 文字、50 件まで |
+| 大文字・小文字を、標準の正規表現に `i` フラグ、自分のキーワードは、両側を `toLowerCase` | **採用** | ロケールに依らない(`toLocaleLowerCase` は使わない)。誤検出が増える(`Open`、`Query` という名前)ことを、docs に書く。キーワードごとの切り替えは作らない(YAGNI) |
+| 編集を、GET のクエリで渡す | 退ける | 50 件 × 100 文字で、URL の上限(ふつう 8 KB 前後)を超えうる。`POST` の本文(64 KB まで)にする。`POST` でも、対象には書かず、読むだけ |
+| `POST` の `Content-Type` を、`application/json` に限る | **採用** | 別のサイトからの、単純な送信(`text/plain` など)は、事前確認なしで通る。JSON に限れば、ブラウザが事前確認を求め、サーバーは答えないので、止まる |
+| 入力の確認を、画面だけにする | 退ける | 画面を通らない入力(直接の `POST`)を、防げない。サーバーでも、同じ決まりで 400 にする(共通の関数) |
+| 壊れた覚えた値を、エラーにする | 退ける | 画面が、開けなくなる。読み捨てて、初期に戻る |
+| 「初期に戻す」を、順と一覧で別にする | 退ける | 依頼は、1 つのボタンで、両方を戻すこと。確認に、失われるものを書く(取り消しは作らない) |
+| 分類の順を、リポジトリごとに覚える | 退ける | 危険度の見方は、リポジトリでなく、人の好み。鍵が増え、同じ好みを、リポジトリごとに直す手間が出る。要望が出たら、鍵に対象の名前を足せる |
+| 分類の順を、ブラウザの `localStorage` に、1 つの鍵で覚える | **採用** | 指標の「使わない」と同じ仕組み。書き込み先が、対象にもサーバーにもない(constitution I、VI)。欠点は、ブラウザごとに覚えること |
+| 分類の順を、サーバーに覚える | 退ける | データの置き場と書き込みが要る。対象のリポジトリには書けない |
+| 順の並べ替えを、サーバーの API の引数にする | 退ける | API に好みが入り、キャッシュが割れる。並べ替えは、数十件の配列の並べ替えで、画面で足りる。API は変えない |
+| 並べ替えを、ドラッグ操作にする | 退ける | キーボードと読み上げで使えない。「上へ」「下へ」のボタンなら、マウスでも同じことができる |
+| キーワード単位の並べ替え | 退ける | 12 の分類で足りる(YAGNI)。一覧が、分類の中の順で、安定する |
+| 順を、行ごと、まとめごとに別にする | 退ける | 依頼は、行、まとめ、省略に同じ順を使うこと。状態は、1 つにして、上から渡す |
 | 一覧を、外部の JSON に置く | 退ける | 読み込みと検証が要る。`.ts` のデータにすれば、型で守れ、`check:read-only` を通る形にできる |
 
 ## 言語とキーワードを足す形(FR-010)
@@ -69,9 +90,11 @@
 | 原則 | 判定 | 根拠 |
 | --- | --- | --- |
 | I 読み取り専用 | 合格 | 外部コマンドは、既存の `GitPort`(`cat-file`、`merge-base`)だけ。新しい起動も、書き込みもない。一覧は、データで、`check:read-only` を通る |
+| I(順と編集の保存) | 合格 | 順と編集は、ブラウザの `localStorage` だけに書く。`POST` は、読むだけ。対象にも、サーバーにも書かない。`check:read-only` の規則は、ゆるめない(`src/web/` は、元から、この検査の対象の規則の外) |
+| II(利用者の入力) | 合格 | 入力は、長さと件数の上限、制御文字の拒否、重なりの拒否を、画面とサーバーで確かめる。正規表現に使わない。`POST` は `application/json` だけ。応答に、入力の中身を書き写さない |
 | II 中身と秘密 | 合格 | 鍵や認証情報のファイルは、読まない。当たった文字は、返さず、書かない(数と名前だけ)。ファイル名とキーワードの名前は、Preact が文字として入れる。1 MB と 300 の上限 |
 | III 指標 | 対象外 | 外部のレポートを読む指標ではない(このキーワードは、数えるだけで、取れないものがない) |
-| IV テスト | 合格 | 数え方、増減、上位の選び方、サービスは、ユニットとプロパティ。画面は、シナリオごとの E2E(8 個) |
+| IV テスト | 合格 | 数え方、増減、上位の選び方、サービスは、ユニットとプロパティ。画面は、シナリオごとの E2E(21 個) |
 | V 品質ゲート | 合格 | `docs/品質.md` の全ゲートを通す。しきい値は変えない |
 | VI シンプル | 合格 | 新しい依存も、控えも、サーバー側の保存もない |
 
@@ -82,7 +105,8 @@
 | Target | Section | Change | Design PR | Status |
 | --- | --- | --- | --- | --- |
 | `docs/API.md` | `GET /api/keywords`(新規)、「決めたこと」 | 注意キーワードの API と、分類とキーワードの一覧を足す | [#14](https://github.com/satoshi256kbyte/kiro-crew-code-structure-viewer/pull/14) | Open |
-| `docs/設定.md` | None | 変更なし(環境変数も、ブラウザに覚えるものもない) | None | None |
+| `docs/設定.md` | 「ブラウザに覚えるもの」 | `rsv.keyword-order`(分類の順)、`rsv.keyword-settings`(編集)を足す。1 つの鍵ずつ。読み方の決まりと、初期に戻すときに、両方を消すこと | [#14](https://github.com/satoshi256kbyte/kiro-crew-code-structure-viewer/pull/14) | Open |
+| `docs/API.md` | `POST /api/keywords`(新規)、「注意キーワードの一覧」 | キーワードの編集を渡す API、入力の決まり、エラー、大文字・小文字を区別しないこと、API は初期の順で返し、並べ替えは画面が行うこと | [#14](https://github.com/satoshi256kbyte/kiro-crew-code-structure-viewer/pull/14) | Open |
 | `docs/技術スタック.md` | None | 変更なし(新しい依存はない) | None | None |
 | 製品の記述 | `docs/機能-注意キーワード.md`(新しい文書) | この機能の PR で出す。人の承認が要る | None(この PR) | 承認待ち |
 
@@ -107,9 +131,9 @@ specs/007-risky-keywords/
 
 ```text
 src/
-├── core/keyword-catalog.ts, keywords.ts, keywords-service.ts, map-limit.ts
+├── core/keyword-catalog.ts, keywords.ts, keyword-order.ts, keywords-service.ts, map-limit.ts
 ├── server/app.ts
-└── web/KeywordBadges.tsx, KeywordSummary.tsx, keyword-text.ts, ChangeTree.tsx, style.css
+└── web/KeywordBadges.tsx, KeywordSummary.tsx, KeywordOrderEditor.tsx, use-keyword-order.ts, keyword-text.ts, ChangeTree.tsx, style.css
 test/
 ├── fixtures/change-tree.ts          # feature/keywords ほかを足す
 ├── unit/ property/                  # 数え方、増減、上位、サービス、サーバー
@@ -126,3 +150,9 @@ test/
 
 006 は、指標の仕組み、クラス図、`ChangeTree.tsx`、`test/fixtures/change-tree.ts` に触れうる。この機能は、`ChangeTree.tsx`、`app.ts`、`style.css`、フィクスチャに、
 末尾への追加だけを足す。006 が先にマージされたら、`main` に追いつかせ(rebase)、衝突は、両方を残す形で直す。
+
+## 誤検出(大文字・小文字を区別しない)
+
+大文字・小文字を区別しないと、`Open`、`Query`、`Select` のような、変数名、クラス名、文章の語にも当たる(標準の SQL の書き方は、`SELECT … FROM` の 2 語が同じ行に
+ある必要があり、少しは絞られる)。数は、危険の「目印」で、証拠ではない。これは、利用者の指定(区別しない)の、承知した代償。
+docs の「誤検出の限り」と、画面の入力欄のそばの説明に書く。
