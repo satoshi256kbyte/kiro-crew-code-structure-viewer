@@ -651,6 +651,11 @@
         ["fn", "vpc"],
       ],
     };
+    R["kiro-crew"].tl = {
+      py: { cov: "coverage.xml", cx: "radon", dup: "jscpd", lint: "ruff" },
+      ts: { cx: "ESLint", dup: "jscpd" },
+    };
+    R["my-web-app"].tl = { ts: { cx: "lizard" } };
     R["kiro-crew"].iacs = [R["kiro-crew"].iac, CFN, CDK];
     let selK = 0;
     const $ = (id) => document.getElementById(id);
@@ -835,37 +840,117 @@
         "コード中の TODO / FIXME の数の変化です。増えたときは、やり残しが増えています。",
       ],
     };
+    const LN = { py: "Python", ts: "TypeScript" };
+    const O = (t, cmd, setup, rec) => ({ t, cmd, setup, rec });
     const META = {
       cov: {
         n: "カバレッジ",
-        py: "pip install coverage pytest-cov  →  pytest --cov --cov-report=xml",
-        ts: "npm i -D vitest @vitest/coverage-v8  (Jestなら --coverage)",
+        py: [
+          O(
+            "coverage.py + pytest-cov",
+            "pip install coverage pytest-cov",
+            "pytest --cov --cov-report=xml を実行すると coverage.xml ができます",
+            1,
+          ),
+        ],
+        ts: [
+          O(
+            "Vitest(v8)",
+            "npm i -D @vitest/coverage-v8",
+            "vitest run --coverage を実行。coverage.reporter に lcov を入れます",
+            1,
+          ),
+          O(
+            "Jest",
+            "(Jestに標準で入っています)",
+            "jest --coverage --coverageReporters=lcov を実行します",
+          ),
+        ],
       },
       cx: {
         n: "複雑度",
-        py: "pip install radon",
-        ts: "npm i -D eslint  (complexity ルール)  または  pip install lizard",
+        py: [
+          O("radon", "pip install radon", "radon cc -j src > radon.json を実行します", 1),
+          O("lizard", "pip install lizard", "lizard -l python --xml src > lizard.xml を実行します"),
+        ],
+        ts: [
+          O(
+            "ESLint(complexityルール)",
+            "npm i -D eslint",
+            'eslint.config に rules: { complexity: ["warn", 10] } を足し、-f json で出します',
+            1,
+          ),
+          O(
+            "lizard",
+            "pip install lizard",
+            "lizard -l typescript --xml src > lizard.xml を実行します",
+          ),
+        ],
       },
-      dup: { n: "重複コード", py: "npm i -D jscpd", ts: "npm i -D jscpd" },
-      lint: { n: "リント警告", py: "pip install ruff", ts: "npm i -D eslint" },
+      dup: {
+        n: "重複コード",
+        py: [O("jscpd", "npm i -D jscpd", "npx jscpd src --reporters json を実行します", 1)],
+        ts: [O("jscpd", "npm i -D jscpd", "npx jscpd src --reporters json を実行します", 1)],
+      },
+      lint: {
+        n: "リント警告",
+        py: [
+          O(
+            "ruff",
+            "pip install ruff",
+            "ruff check --output-format json > ruff.json を実行します",
+            1,
+          ),
+          O("pylint", "pip install pylint", "pylint src -f json > pylint.json を実行します"),
+        ],
+        ts: [
+          O("ESLint", "npm i -D eslint", "eslint . -f json -o eslint.json を実行します", 1),
+          O("Biome", "npm i -D @biomejs/biome", "biome lint --reporter=json を実行します"),
+        ],
+      },
     };
-    const miss = () => Object.keys(META).filter((k) => !repo.tools[k]);
+    const ign = new Set();
+    const tl = (l) => (repo.tl && repo.tl[l]) || {};
+    const miss = (l) => Object.keys(META).filter((k) => !tl(l)[k]);
     const langsOf = () => [...new Set(Object.values(repo.files).map((f) => f.l))];
+    const ik = (l, k) => name + ":" + l + ":" + k;
     function banner() {
-      const ms = miss();
-      if (!ms.length || !showM)
-        return `<div class=mu style="margin-bottom:6px">✓ すべての指標を取得できています</div>`;
       const L = langsOf();
-      return (
-        `<details open style="border:1px solid var(--mod);border-radius:6px;padding:6px 8px;margin-bottom:8px;background:var(--el)"><summary style="cursor:pointer;color:var(--mod)">⚠ 取得できない指標が ${ms.length} 件あります。ツールを入れると表示されます</summary>` +
-        ms
-          .map(
-            (k) =>
-              `<div style="margin-top:6px"><b>${META[k].n}</b>${L.map((l) => `<div class=row style="cursor:default"><i class="lang ${l}"></i><code style="flex:1;white-space:normal">${META[k][l]}</code><button class=cp data-c="${META[k][l].split("  ")[0].replace(/"/g, "&quot;")}">コピー</button></div>`).join("")}</div>`,
-          )
-          .join("") +
-        `<div class=mu style="margin-top:6px">Kiro Crewは自動では入れません。入れたあと、テストやリントを1回走らせて、レポートを作ってください。</div></details>`
-      );
+      const all = L.flatMap((l) => miss(l).map((k) => [l, k]));
+      const act = all.filter(([l, k]) => !ign.has(ik(l, k))),
+        off = all.filter(([l, k]) => ign.has(ik(l, k)));
+      if (!showM) return "";
+      let h = "";
+      if (!act.length)
+        h += `<div class=mu style="margin-bottom:6px">✓ 案内する指標はありません</div>`;
+      else
+        h +=
+          `<details open style="border:1px solid var(--mod);border-radius:6px;padding:6px 8px;margin-bottom:8px;background:var(--el)"><summary style="cursor:pointer;color:var(--mod)">💡 まだ出せない指標が ${act.length} 件あります。おすすめのツールがあります</summary><div class=mu style="margin-top:4px">好みや事情に合わせて、選んでください。下はおすすめの例です。</div>` +
+          L.map((l) => {
+            const ks = act.filter((x) => x[0] === l).map((x) => x[1]);
+            if (!ks.length) return "";
+            return (
+              `<div style="margin-top:8px"><div style="font-weight:600"><i class="lang ${l}"></i> ${LN[l]}</div>` +
+              ks
+                .map(
+                  (k) =>
+                    `<div style="margin:6px 0 0 6px;padding-left:8px;border-left:2px solid var(--bd)"><div style="display:flex;align-items:center;gap:6px"><b>${META[k].n}</b><span class=mu>を見るなら</span><button class=cp style="margin-left:auto" onclick="ign.add('${ik(l, k)}');draw()">使わない</button></div>` +
+                    META[k][l]
+                      .map(
+                        (o) =>
+                          `<div style="margin-top:4px"><div class=row style="cursor:default;gap:6px"><span>${o.t}</span>${o.rec ? '<span class="b good">おすすめ</span>' : ""}</div><div class=row style="cursor:default"><code style="flex:1;white-space:normal">${o.cmd}</code><button class=cp data-c="${o.cmd.replace(/"/g, "&quot;")}">コピー</button></div><div class=mu style="font-size:12px">設定: ${o.setup}</div></div>`,
+                      )
+                      .join("") +
+                    `</div>`,
+                )
+                .join("") +
+              `</div>`
+            );
+          }).join("") +
+          `<div class=mu style="margin-top:8px">Kiro Crewは自動では入れません。入れるかどうかは、あなたが決めます。入れたあと、レポートを作ると、指標が出ます。</div></details>`;
+      if (off.length)
+        h += `<div class=mu style="margin-bottom:8px">使わないと決めた指標: ${off.map(([l, k]) => `${LN[l]}の${META[k].n} <a style="cursor:pointer;color:var(--ac)" onclick="ign.delete('${ik(l, k)}');draw()">戻す</a>`).join("、")}</div>`;
+      return h;
     }
     document.addEventListener("click", (e) => {
       const b = e.target.closest(".cp");
@@ -906,7 +991,7 @@
     };
     function badges(f) {
       if (!showM || !f.m || (isBase() && 0)) return "";
-      const t = repo.tools,
+      const t = tl(f.l),
         m = f.m;
       let h = "";
       if (t.cov && m.cov) {
@@ -976,7 +1061,7 @@
     }
     function mtable(f) {
       if (!f.m) return "";
-      const t = repo.tools,
+      const t = tl(f.l),
         m = f.m,
         r = [];
       const fmt = (a, b, u, up) => {
@@ -1004,8 +1089,14 @@
           fmt(m.lint[0], m.lint[1], "", 0),
           t.lint,
         ]);
-      for (const k of miss())
-        r.push([META[k].n, `<span class=warn style="color:var(--mod)">未取得</span>`, "未導入"]);
+      for (const k of miss(f.l))
+        r.push([
+          META[k].n,
+          ign.has(ik(f.l, k))
+            ? `<span class=mu>使わない</span>`
+            : `<span style="color:var(--mod)">未取得</span>`,
+          ign.has(ik(f.l, k)) ? "—" : "未導入",
+        ]);
       if (t.dup)
         r.push([
           `<span ${tp("dup")} style="cursor:help;border-bottom:1px dotted">重複コード</span>`,
@@ -1023,7 +1114,9 @@
         const a = ch.filter((f) => f.s == "A").length,
           m = ch.filter((f) => f.s == "M").length,
           d = ch.filter((f) => f.s == "D").length;
-        h += `<div class=sum>${repo.base} との差分: <span class="b good" ${tp("A")}>追加 ${a}</span> <span class="b warn" ${tp("M")}>更新 ${m}</span> <span class="b bad" ${tp("D")}>削除 ${d}</span> <label style="margin-left:8px"><input type=checkbox ${onlyChanged ? "checked" : ""} onchange="onlyChanged=this.checked;draw()" style="flex:none"> 変更のみ</label> <label><input type=checkbox ${showM ? "checked" : ""} onchange="showM=this.checked;draw()" style="flex:none"> 指標</label></div><div class=sum style="padding-top:0">指標の元: ${Object.values(repo.tools).join("、") || "なし"}。入っていない指標は隠します。</div>`;
+        h += `<div class=sum>${repo.base} との差分: <span class="b good" ${tp("A")}>追加 ${a}</span> <span class="b warn" ${tp("M")}>更新 ${m}</span> <span class="b bad" ${tp("D")}>削除 ${d}</span> <label style="margin-left:8px"><input type=checkbox ${onlyChanged ? "checked" : ""} onchange="onlyChanged=this.checked;draw()" style="flex:none"> 変更のみ</label> <label><input type=checkbox ${showM ? "checked" : ""} onchange="showM=this.checked;draw()" style="flex:none"> 指標</label></div><div class=sum style="padding-top:0">指標の元: ${langsOf()
+          .map((l) => LN[l] + ": " + (Object.values(tl(l)).join("、") || "なし"))
+          .join(" ／ ")}。</div>`;
       }
       return h + banner() + tree(build(repo.files), 0);
     }
@@ -1181,7 +1274,7 @@
         const p = pos[c.n],
           st = isBase() ? "" : c.st;
         s += `<g ${tp("clsbox")}><rect x="${p.x}" y="${p.y}" width="${W}" height="${H}" rx="4" fill="var(--card)" stroke="${st ? col[st] : "var(--bd)"}" stroke-width="${st ? 2 : 1}"/>${(() => {
-          const x = showM && repo.tools.cx ? cxOf(c) : null;
+          const x = showM && tl(c.l).cx ? cxOf(c) : null;
           return x == null
             ? ""
             : `<text ${tp("cx")} x="${p.x + 8}" y="${p.y + H - 4}" style="cursor:help" fill="${x >= 12 ? "var(--del)" : x >= 8 ? "var(--mod)" : "var(--add)"}">複雑度 ${x}</text>`;
