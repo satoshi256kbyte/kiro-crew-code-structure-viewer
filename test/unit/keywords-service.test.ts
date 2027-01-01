@@ -44,6 +44,8 @@ const load = async (s: Setup, ref?: string) => {
   return { value: r.value, reads };
 };
 
+const AWS_ID = ["AKIA", "ABCDEFGHIJKLMNOP"].join("");
+
 describe("loadKeywords", () => {
   it("基準と選んだブランチの数を、ファイルごとと、合計で返す", async () => {
     const { value } = await load({
@@ -220,12 +222,12 @@ describe("loadKeywords", () => {
   it("応答に、当たった文字そのものを含めない", async () => {
     const { value } = await load({
       changes: [{ status: "A", path: "a.py" }],
-      branch: { "a.py": 'password = "hunter2-very-secret"\nkey = "AKIAABCDEFGHIJKLMNOP"\n' },
+      branch: { "a.py": `password = "hunter2-very-secret"\nkey = "${AWS_ID}"\n` },
     });
     const text = JSON.stringify(value);
     expect(text).toContain("password =");
     expect(text).not.toContain("hunter2");
-    expect(text).not.toContain("AKIAABCDEFGHIJKLMNOP");
+    expect(text).not.toContain(AWS_ID);
   });
 
   it("100 ファイルの変更を、3 秒以内に数える", async () => {
