@@ -74,8 +74,8 @@
     {
       "lines": [
         { "kind": "context", "oldNo": 1, "newNo": 1, "text": "a" },
-        { "kind": "del", "oldNo": 2, "newNo": null, "text": "b" },
-        { "kind": "add", "oldNo": null, "newNo": 2, "text": "B" }
+        { "kind": "removed", "oldNo": 2, "newNo": null, "text": "b" },
+        { "kind": "added", "oldNo": null, "newNo": 2, "text": "B" }
       ]
     }
   ],
@@ -83,12 +83,12 @@
 }
 ```
 
-- `status` は `added`、`modified`、`deleted`。`kind` は `context`、`add`、`del`。
+- `status` は `added`、`modified`、`deleted`。`kind` は `context`、`added`、`removed`。
 - `hunks` は、続く行の組。`view` が `diff` のときは、変更と前後ごとに分かれる(間は、変更のない行が省かれている)。`file` のときは、1 つ。
 - `reason` は、文字でないファイルが `binary`、鍵や認証情報のファイルが `sensitive`。どちらも `hunks` は空で、中身を読まない。それ以外は `null`。
 - `truncated` は、行が 5,000 を超えて、省いたとき `true`(5,000 行まで返す)。
 - 行の変更がない(実行権限だけが変わったなど)とき、`hunks` は空で、`reason` は `null`。
-- 削除したファイルの `file` は、削除する前の中身(すべて `del`)。
+- 削除したファイルの `file` は、削除する前の中身(すべて `removed`)。
 
 ### エラー(file-diff)
 
