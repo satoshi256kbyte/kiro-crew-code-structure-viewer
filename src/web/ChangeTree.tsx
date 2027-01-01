@@ -2,6 +2,8 @@
 import { useEffect, useState } from "preact/hooks";
 import type { ChangeTreeResponse } from "../core/change-tree-service";
 import type { ChangeStatus, LineCounts, TreeNode } from "../core/change-tree";
+import type { DiffView } from "../core/file-diff";
+import { FileDiffView } from "./FileDiff";
 
 type State =
   | { kind: "loading" }
@@ -40,19 +42,42 @@ function Lines({ lines }: { lines: LineCounts | null }) {
   );
 }
 
-function Nodes({ nodes }: { nodes: readonly TreeNode[] }) {
+function Nodes({
+  nodes,
+  openPath,
+  onOpen,
+}: {
+  nodes: readonly TreeNode[];
+  openPath: string | null;
+  onOpen: (path: string) => void;
+}) {
   return (
     <ul>
       {nodes.map((node) => (
         <li key={node.path}>
           <div class={`row ${node.kind}`} data-path={node.path}>
-            <span class="name">{node.name}</span>
+            {node.kind === "file" ? (
+              <button
+                type="button"
+                class="name"
+                aria-pressed={openPath === node.path}
+                onClick={() => {
+                  onOpen(node.path);
+                }}
+              >
+                {node.name}
+              </button>
+            ) : (
+              <span class="name">{node.name}</span>
+            )}
             {node.kind === "file" && (
               <span class={`status ${node.status}`}>{STATUS_LABEL[node.status]}</span>
             )}
             <Lines lines={node.lines} />
           </div>
-          {node.kind === "dir" && <Nodes nodes={node.children} />}
+          {node.kind === "dir" && (
+            <Nodes nodes={node.children} openPath={openPath} onOpen={onOpen} />
+          )}
         </li>
       ))}
     </ul>
@@ -62,6 +87,8 @@ function Nodes({ nodes }: { nodes: readonly TreeNode[] }) {
 export function ChangeTreeView() {
   const [ref, setRef] = useState<string | null>(new URLSearchParams(location.search).get("ref"));
   const [state, setState] = useState<State>({ kind: "loading" });
+  const [openPath, setOpenPath] = useState<string | null>(null);
+  const [view, setView] = useState<DiffView>("diff");
 
   useEffect(() => {
     let current = true;
@@ -78,12 +105,38 @@ export function ChangeTreeView() {
       <h1>Kiro Crew Code Structure Viewer</h1>
       {state.kind === "loading" && <p>読み込み中</p>}
       {state.kind === "error" && <p role="alert">{state.message}</p>}
-      {state.kind === "ready" && <Ready data={state.data} onSelect={setRef} />}
+      {state.kind === "ready" && (
+        <Ready
+          data={state.data}
+          openPath={openPath}
+          view={view}
+          onSelect={(name) => {
+            setOpenPath(null);
+            setRef(name);
+          }}
+          onOpen={setOpenPath}
+          onView={setView}
+        />
+      )}
     </main>
   );
 }
 
-function Ready({ data, onSelect }: { data: ChangeTreeResponse; onSelect: (name: string) => void }) {
+function Ready({
+  data,
+  openPath,
+  view,
+  onSelect,
+  onOpen,
+  onView,
+}: {
+  data: ChangeTreeResponse;
+  openPath: string | null;
+  view: DiffView;
+  onSelect: (name: string) => void;
+  onOpen: (path: string) => void;
+  onView: (view: DiffView) => void;
+}) {
   if (data.branch === null) return <p>ブランチがありません</p>;
   return (
     <>
@@ -117,8 +170,11 @@ function Ready({ data, onSelect }: { data: ChangeTreeResponse; onSelect: (name: 
             <span class="del">{`-${String(data.changes.totals.deletions)}`}</span>
           </p>
           <div class="tree" aria-label="変更ツリー">
-            <Nodes nodes={data.changes.nodes} />
+            <Nodes nodes={data.changes.nodes} openPath={openPath} onOpen={onOpen} />
           </div>
+          {openPath !== null && (
+            <FileDiffView branch={data.branch} path={openPath} view={view} onView={onView} />
+          )}
         </>
       )}
     </>

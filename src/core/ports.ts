@@ -9,4 +9,9 @@ export interface GitPort {
   originHead(): Promise<string | null>;
   /** 基準から分かれたところと、ブランチの先頭との差。`-z` の出力を、そのまま返す。 */
   diff(base: string, branch: string): Promise<{ nameStatus: string; numstat: string }>;
+  /**
+   * 1 つのファイルの差分(`git diff` の出力)。前後の行を十分に付けて、ファイル全体に変更の印が付いた形で返す。
+   * パスは、変更の一覧にあるものだけを渡す(src/core/file-diff-service.ts が守る)。
+   */
+  fileDiff(base: string, branch: string, path: string): Promise<string>;
 }

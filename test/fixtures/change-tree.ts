@@ -4,6 +4,7 @@
 // feature/tree: main の最初のコミットから。追加、更新、削除、文字でないファイル、.env、日本語のパスを含む(HEAD はここ)
 // feature/docs: main の最初のコミットから。docs/guide.md に 1 行足す
 // feature/same: main の最初のコミットと同じ内容
+// feature/diff: main の最初のコミットから。src/long.txt の離れた 2 か所を変え、`<` と `&` を含むファイルを足す
 import { execFileSync } from "node:child_process";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -36,6 +37,11 @@ function put(dir: string, path: string, content: string | Buffer): void {
   writeFileSync(full, content);
 }
 
+/** "line 1\n" から "line 30\n" までの 30 行。 */
+function longLines(): string[] {
+  return Array.from({ length: 30 }, (_, i) => `line ${String(i + 1)}\n`);
+}
+
 export function buildChangeTreeRepo(dir: string): void {
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
@@ -44,6 +50,7 @@ export function buildChangeTreeRepo(dir: string): void {
   put(dir, "src/app.ts", "a\nb\nc\n");
   put(dir, "src/old.ts", "x\ny\n");
   put(dir, "docs/guide.md", "g1\ng2\n");
+  put(dir, "src/long.txt", longLines().join(""));
   git(dir, "add", "-A");
   git(dir, "commit", "-q", "-m", "base");
 
@@ -51,6 +58,15 @@ export function buildChangeTreeRepo(dir: string): void {
   git(dir, "checkout", "-q", "-b", "feature/docs", "main");
   put(dir, "docs/guide.md", "g1\ng2\ng3\n");
   git(dir, "commit", "-q", "-am", "docs");
+
+  git(dir, "checkout", "-q", "-b", "feature/diff", "main");
+  const changed = longLines();
+  changed[2] = "line 3 changed\n";
+  changed.splice(28, 0, "line 28b\n");
+  put(dir, "src/long.txt", changed.join(""));
+  put(dir, "docs/markup.txt", "<img src=x onerror=\"document.title='pwned'\">\na & b &amp; c\n");
+  git(dir, "add", "-A");
+  git(dir, "commit", "-q", "-m", "diff");
 
   git(dir, "checkout", "-q", "-b", "feature/tree", "main");
   put(dir, "src/app.ts", "a\nB\nc\nd\n");

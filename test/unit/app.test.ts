@@ -24,6 +24,7 @@ const git: GitPort = {
   currentBranch: () => Promise.resolve("feature/x"),
   originHead: () => Promise.resolve(null),
   diff: () => Promise.resolve({ nameStatus: "A\0a.txt\0", numstat: "1\t0\ta.txt\0" }),
+  fileDiff: () => Promise.resolve("@@ -0,0 +1 @@\n+x\n"),
 };
 
 describe("createApp", () => {
@@ -97,5 +98,74 @@ describe("GET /api/change-tree", () => {
   it("キャッシュさせない", async () => {
     const res = await app.request("/api/change-tree");
     expect(res.headers.get("cache-control")).toBe("no-store");
+  });
+});
+
+describe("GET /api/file-diff", () => {
+  const app = createApp({ git, repoName: "sample" });
+  it("編集中のブランチの、ファイルの差分を返す", async () => {
+    const res = await app.request("/api/file-diff?path=a.txt");
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      path: "a.txt",
+      status: "added",
+      reason: null,
+      view: "diff",
+      hunks: [{ lines: [{ kind: "added", oldNo: null, newNo: 1, text: "x" }] }],
+      truncated: false,
+    });
+  });
+  it("ref と view を受ける", async () => {
+    const res = await app.request("/api/file-diff?path=a.txt&ref=main&view=file");
+    expect(await res.json()).toMatchObject({ view: "file" });
+  });
+  it("パスの形が正しくなければ 400(path がない、絶対パス、..)", async () => {
+    for (const q of ["", "?path=", "?path=/etc/passwd", "?path=../a.txt", "?path=a/../a.txt"]) {
+      const res = await app.request(`/api/file-diff${q}`);
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({ error: "invalid-path" });
+    }
+  });
+  it("view が正しくなければ 400", async () => {
+    const res = await app.request("/api/file-diff?path=a.txt&view=all");
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: "invalid-view" });
+  });
+  it("一覧にないブランチは 400", async () => {
+    const res = await app.request("/api/file-diff?path=a.txt&ref=nope");
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: "unknown-branch" });
+  });
+  it("変更ツリーにないパスは 404", async () => {
+    const res = await app.request("/api/file-diff?path=b.txt");
+    expect(res.status).toBe(404);
+    expect(await res.json()).toEqual({ error: "not-changed" });
+  });
+  it("対象がなければ 503", async () => {
+    const res = await createApp().request("/api/file-diff?path=a.txt");
+    expect(res.status).toBe(503);
+    expect(await res.json()).toEqual({ error: "no-target" });
+  });
+  it("git が失敗したら、中身を含めず 500。キャッシュさせない", async () => {
+    const failing = createApp({
+      git: { ...git, fileDiff: () => Promise.reject(new Error("SECRET source")) },
+      repoName: "s",
+    });
+    const res = await failing.request("/api/file-diff?path=a.txt");
+    expect(res.status).toBe(500);
+    expect(await res.text()).toBe('{"error":"git-failed"}');
+    expect(res.headers.get("cache-control")).toBe("no-store");
+  });
+  it("秘密のファイルの中身を、答えに含めない", async () => {
+    const secret = createApp({
+      git: {
+        ...git,
+        diff: () => Promise.resolve({ nameStatus: "A\0.env\0", numstat: "1\t0\t.env\0" }),
+        fileDiff: () => Promise.resolve("@@ -0,0 +1 @@\n+SECRET=1\n"),
+      },
+      repoName: "s",
+    });
+    const res = await secret.request("/api/file-diff?path=.env&view=file");
+    expect(await res.text()).not.toContain("SECRET");
   });
 });
