@@ -69,6 +69,10 @@ try {
   git(repo, "checkout", "-q", "-b", "feature/x");
   writeFileSync(join(repo, "b.py"), "class B(A):\n    def f(self):\n        return 1\n");
   writeFileSync(
+    join(repo, "stack.yaml"),
+    "Resources:\n  Smoke:\n    Type: AWS::S3::Bucket\n    Properties:\n      AccessControl: PublicRead\n      BucketName: !Sub smoke-${AWS::AccountId}\n",
+  );
+  writeFileSync(
     join(repo, "main.tf"),
     'resource "aws_s3_bucket" "smoke" {\n  acl = "public-read"\n}\n',
   );
@@ -169,6 +173,16 @@ try {
     "S3 のリソースが、構成図にあること",
   );
   assert.equal(iac.summary.permissionWidened, 1);
+  // CloudFormation(YAML の読み手が、束の中から動くこと)
+  const cfnApi = await tool("sabun_miru_api", {
+    repo: wt,
+    method: "GET",
+    path: "/api/iac-diagram",
+    query: { ref: "feature/x", source: "cloudformation" },
+  });
+  const cfn = JSON.parse(cfnApi.structuredContent.body);
+  assert.ok(JSON.stringify(cfn).includes("stack.yaml:Smoke"), "テンプレートが、構成図にあること");
+  assert.equal(cfn.summary.permissionWidened, 1);
   // 範囲の外は断る
   const outside = await tool("open_sabun_miru", { repoPath: tmpdir() });
   assert.equal(outside.isError, true);

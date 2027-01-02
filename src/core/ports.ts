@@ -1,4 +1,4 @@
-import type { HclDocument } from "./iac-model";
+import type { HclDocument, TemplateValue } from "./iac-model";
 
 // 対象のリポジトリを読む口。実装は src/adapters/git.ts(constitution I)。
 // 引数のブランチ名は、手元のブランチの一覧にあるものだけを渡す(src/core/change-tree-service.ts が守る)。
@@ -80,6 +80,15 @@ export interface WorkTreePort {
   readWorkFile(path: string): Promise<string | null>;
 }
 
+/** 作業中のフォルダーの、フォルダーの直下のファイルの名前を読む口。実装は src/adapters/work-tree.ts。読むだけで、書かない。 */
+export interface WorkListPort {
+  /**
+   * リポジトリの直下からの相対パスのフォルダーの直下の、普通のファイルの名前(100 件まで。名前の順)。
+   * フォルダーがない、リポジトリの外を指すシンボリックリンク、読めないときは空。
+   */
+  listWorkFiles(dir: string): Promise<string[]>;
+}
+
 /**
  * リポジトリの置き方(`.git` と、作業ツリーの記録)を、ファイルとして読む口。実装は src/adapters/repo-layout.ts。読むだけで、書かない。
  * パスは、絶対パスだけを渡す。読む文字は、小さなもの(4 KB まで)だけ。
@@ -99,4 +108,13 @@ export interface RepoLayoutPort {
 export interface HclParserPort {
   /** 形が読み取れなければ null。 */
   parse(path: string, source: string): Promise<HclDocument | null>;
+}
+
+/**
+ * CloudFormation のテンプレート(JSON、YAML)の文字から、値を読み取る口。実装は src/adapters/template-parser.ts。対象のコードは動かさない。
+ * YAML の短い書き方(`!Ref` など)は、長い書き方(`{"Ref": ...}`)にそろえて返す。
+ */
+export interface TemplateParserPort {
+  /** 形が読み取れない、未知のタグ、上限(エイリアス、節の数、入れ子)を超えたときは null。 */
+  parse(path: string, source: string): TemplateValue | null;
 }

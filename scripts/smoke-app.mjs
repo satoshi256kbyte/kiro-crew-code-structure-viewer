@@ -98,6 +98,10 @@ try {
   git(repo, "checkout", "-q", "-b", "feature/x");
   writeFileSync(join(repo, "b.py"), "class B(A):\n    def f(self):\n        return 1\n");
   writeFileSync(
+    join(repo, "stack.yaml"),
+    "Resources:\n  Smoke:\n    Type: AWS::S3::Bucket\n    Properties:\n      AccessControl: PublicRead\n      BucketName: !Sub smoke-${AWS::AccountId}\n",
+  );
+  writeFileSync(
     join(repo, "main.tf"),
     'resource "aws_s3_bucket" "smoke" {\n  acl = "public-read"\n}\n',
   );
@@ -176,6 +180,18 @@ try {
     "S3 のリソースが、構成図にあること",
   );
   assert.equal(iac.json.summary.permissionWidened, 1);
+  // CloudFormation(YAML の読み手が、束の中から動くこと)
+  const cfn = await signed(
+    "GET",
+    q("/api/iac-diagram", { repo: wt, ref: "feature/x", source: "cloudformation" }),
+  );
+  assert.equal(cfn.status, 200);
+  assert.deepEqual(cfn.json.sources, ["terraform", "cloudformation"]);
+  assert.ok(
+    JSON.stringify(cfn.json).includes("stack.yaml:Smoke"),
+    "テンプレートが、構成図にあること",
+  );
+  assert.equal(cfn.json.summary.permissionWidened, 1);
   const outside = await signed("GET", q("/api/resolve", { repo: tmpdir() }));
   assert.equal(outside.json.error, "not-allowed");
   assert.equal(stderr, "", `標準エラーに出力がある: ${stderr}`);

@@ -12,6 +12,8 @@ import type {
   GitPort,
   HclParserPort,
   TreeListPort,
+  TemplateParserPort,
+  WorkListPort,
   WorkTreePort,
 } from "../core/ports";
 import type { Problem } from "../core/repo-layout";
@@ -26,8 +28,13 @@ export interface AppOptions {
   readonly tree?: TreeListPort;
   /** Terraform のファイルの文字から、ブロックを読み取る口。なければ、IaC の構成図の API は 503。 */
   readonly hclParser?: HclParserPort;
-  /** 作業中のフォルダーのファイル(指標のレポート)を読む口。なければ、指標の API は 503。 */
-  readonly workTree?: WorkTreePort;
+  /** CloudFormation のテンプレート(JSON、YAML)の文字から、値を読み取る口。なければ、構成図は、Terraform だけ。 */
+  readonly templateParser?: TemplateParserPort;
+  /**
+   * 作業中のフォルダーのファイル(指標のレポート、CDK の `cdk.out`)を読む口。なければ、指標の API は 503。
+   * 構成図は、`listWorkFiles` があるときだけ、作業中のフォルダーの `cdk.out` を読む。
+   */
+  readonly workTree?: WorkTreePort & Partial<WorkListPort>;
   /** 画面に出す、対象の名前。 */
   readonly repoName?: string;
   /** 画面のファイルの場所。なければ、画面は配らない。 */
@@ -117,7 +124,11 @@ export function createApp(options: AppOptions = {}): Hono {
       return c.json({ error: "no-target" }, 503);
     }
     try {
-      const result = await loadIacDiagram(git, tree, hclParser, c.req.query("ref"));
+      const result = await loadIacDiagram(git, tree, hclParser, c.req.query("ref"), {
+        source: c.req.query("source"),
+        templateParser: options.templateParser,
+        workTree: options.workTree,
+      });
       return result.ok ? c.json(result.value) : c.json({ error: result.error }, 400);
     } catch {
       // git の出力や、理由の文は、ソースの中身を含みうるので、返さない(constitution II)

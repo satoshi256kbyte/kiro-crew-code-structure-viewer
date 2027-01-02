@@ -84,17 +84,20 @@ const policyRule =
   (config) =>
     grantsOfPolicy(config?.[attr]);
 
-const attachmentRule: Rule = (config) =>
-  texts(config?.["policy_arn"]).some((arn) => arn.endsWith("/AdministratorAccess"))
-    ? [
-        {
-          category: "permission",
-          key: "managed:admin",
-          level: 3,
-          label: "管理者の権限(AdministratorAccess)を付ける決め",
-        },
-      ]
-    : [];
+const attachmentRuleOf =
+  (attr: string): Rule =>
+  (config) =>
+    texts(config?.[attr]).some((arn) => arn.endsWith("/AdministratorAccess"))
+      ? [
+          {
+            category: "permission",
+            key: "managed:admin",
+            level: 3,
+            label: "管理者の権限(AdministratorAccess)を付ける決め",
+          },
+        ]
+      : [];
+const attachmentRule = attachmentRuleOf("policy_arn");
 
 const ACL_LEVEL: Readonly<Record<string, 2 | 3>> = {
   "public-read-write": 3,
@@ -171,11 +174,19 @@ const protocolOf = (v: IacValue | undefined): string => {
   return typeof v === "string" ? v : "-1";
 };
 
+interface PortKeys {
+  readonly from: string;
+  readonly to: string;
+}
+const TERRAFORM_PORTS: PortKeys = { from: "from_port", to: "to_port" };
+const CLOUDFORMATION_PORTS: PortKeys = { from: "FromPort", to: "ToPort" };
+
 /** 1 つの入ってくる通信の決め(セキュリティグループの `ingress` ブロックなど)から。 */
 function ingressFrom(
   item: { readonly [key: string]: IacValue },
   cidrs: readonly string[],
   protocolKey: string,
+  ports: PortKeys = TERRAFORM_PORTS,
 ): Grant[] {
   return cidrs
     .filter((c) => WORLD.has(c))
@@ -183,8 +194,8 @@ function ingressFrom(
       ingress(
         c,
         protocolOf(item[protocolKey]),
-        toNumber(item["from_port"]),
-        toNumber(item["to_port"]),
+        toNumber(item[ports.from]),
+        toNumber(item[ports.to]),
       ),
     );
 }
@@ -240,7 +251,11 @@ const networkAclRuleRule: Rule = (config) =>
     : [];
 
 function isInternetGateway(v: IacValue | undefined): boolean {
-  if (v instanceof HclRef) return v.path.startsWith("aws_internet_gateway.");
+  if (v instanceof HclRef) {
+    return (
+      v.path.startsWith("aws_internet_gateway.") || v.path.startsWith("AWS::EC2::InternetGateway.")
+    );
+  }
   return typeof v === "string" && v.startsWith("igw-");
 }
 
@@ -248,8 +263,9 @@ function isInternetGateway(v: IacValue | undefined): boolean {
 function routeGrants(
   item: { readonly [key: string]: IacValue },
   cidrKeys: readonly string[],
+  gatewayKey = "gateway_id",
 ): Grant[] {
-  if (!isInternetGateway(item["gateway_id"])) return [];
+  if (!isInternetGateway(item[gatewayKey])) return [];
   return cidrKeys
     .flatMap((k) => texts(item[k]))
     .filter((c) => WORLD.has(c))
@@ -295,6 +311,96 @@ const dbRule: Rule = (config) =>
       ]
     : [];
 
+// --- CloudFormation(と CDK)。見る場所は、`Properties` のパス(docs/IaCの判定.md)。鍵と大きさは、Terraform と同じ ---
+
+const isTrue = (v: IacValue | undefined): boolean => v === true || v === "true";
+
+/** 決まった名前の属性の、権限の決めと、`Policies[].PolicyDocument`(インラインの決め)。 */
+const cfnPolicyRule =
+  (attrs: readonly string[], inline: boolean): Rule =>
+  (config) => [
+    ...attrs.flatMap((attr) => grantsOfPolicy(config?.[attr])),
+    ...(inline
+      ? objects(config?.["Policies"]).flatMap((p) => grantsOfPolicy(p["PolicyDocument"]))
+      : []),
+  ];
+
+const CFN_ACL: Readonly<Record<string, string>> = {
+  PublicReadWrite: "public-read-write",
+  PublicRead: "public-read",
+  AuthenticatedRead: "authenticated-read",
+};
+
+const CFN_PUBLIC_ACCESS_BLOCKS = [
+  ["BlockPublicAcls", "block_public_acls"],
+  ["BlockPublicPolicy", "block_public_policy"],
+  ["IgnorePublicAcls", "ignore_public_acls"],
+  ["RestrictPublicBuckets", "restrict_public_buckets"],
+] as const;
+
+/** `AccessControl` と、`PublicAccessBlockConfiguration`(書かれているときだけ。書かれていないときは、サービスの既定で、遮断が働く)。 */
+const cfnBucketRule: Rule = (config) => {
+  const acl = texts(config?.["AccessControl"])[0];
+  const mapped = acl === undefined ? undefined : CFN_ACL[acl];
+  const grants = mapped === undefined ? [] : aclRule({ acl: mapped });
+  const block = config?.["PublicAccessBlockConfiguration"];
+  if (!isObject(block)) return grants;
+  for (const [name, key] of CFN_PUBLIC_ACCESS_BLOCKS) {
+    // 未解決の値は、決められないので、数えない
+    if (isTrue(block[name]) || block[name] instanceof HclUnresolved) continue;
+    grants.push({
+      category: "permission",
+      key: `s3-pab:${key}`,
+      level: 2,
+      label: `S3 の公開の遮断(${key})が、働いていない状態`,
+    });
+  }
+  return grants;
+};
+
+const cfnSecurityGroupRule: Rule = (config) =>
+  objects(config?.["SecurityGroupIngress"]).flatMap((item) =>
+    ingressFrom(
+      item,
+      [...texts(item["CidrIp"]), ...texts(item["CidrIpv6"])],
+      "IpProtocol",
+      CLOUDFORMATION_PORTS,
+    ),
+  );
+
+const cfnSecurityGroupIngressRule: Rule = (config) =>
+  config === null
+    ? []
+    : ingressFrom(
+        config,
+        [...texts(config["CidrIp"]), ...texts(config["CidrIpv6"])],
+        "IpProtocol",
+        CLOUDFORMATION_PORTS,
+      );
+
+const cfnNetworkAclEntryRule: Rule = (config) => {
+  if (config === null || isTrue(config["Egress"])) return [];
+  if (!texts(config["RuleAction"]).some((a) => a.toLowerCase() === "allow")) return [];
+  const range = isObject(config["PortRange"]) ? config["PortRange"] : {};
+  return ingressFrom(
+    { Protocol: config["Protocol"] ?? null, From: range["From"] ?? null, To: range["To"] ?? null },
+    [...texts(config["CidrBlock"]), ...texts(config["Ipv6CidrBlock"])],
+    "Protocol",
+    { from: "From", to: "To" },
+  );
+};
+
+const cfnRouteRule: Rule = (config) =>
+  config === null
+    ? []
+    : routeGrants(config, ["DestinationCidrBlock", "DestinationIpv6CidrBlock"], "GatewayId");
+
+const cfnSubnetRule: Rule = (config) =>
+  subnetRule(isTrue(config?.["MapPublicIpOnLaunch"]) ? { map_public_ip_on_launch: true } : null);
+
+const cfnDbRule: Rule = (config) =>
+  dbRule(isTrue(config?.["PubliclyAccessible"]) ? { publicly_accessible: true } : null);
+
 const RULES: Readonly<Record<string, readonly Rule[]>> = {
   aws_iam_policy: [policyRule("policy")],
   aws_iam_role_policy: [policyRule("policy")],
@@ -318,6 +424,22 @@ const RULES: Readonly<Record<string, readonly Rule[]>> = {
   aws_route_table: [routeTableRule],
   aws_subnet: [subnetRule],
   aws_db_instance: [dbRule],
+  "AWS::IAM::Policy": [cfnPolicyRule(["PolicyDocument"], false)],
+  "AWS::IAM::ManagedPolicy": [cfnPolicyRule(["PolicyDocument"], false)],
+  "AWS::S3::BucketPolicy": [cfnPolicyRule(["PolicyDocument"], false)],
+  "AWS::IAM::Role": [
+    cfnPolicyRule(["AssumeRolePolicyDocument"], true),
+    attachmentRuleOf("ManagedPolicyArns"),
+  ],
+  "AWS::IAM::User": [cfnPolicyRule([], true), attachmentRuleOf("ManagedPolicyArns")],
+  "AWS::IAM::Group": [cfnPolicyRule([], true), attachmentRuleOf("ManagedPolicyArns")],
+  "AWS::S3::Bucket": [cfnBucketRule],
+  "AWS::EC2::SecurityGroup": [cfnSecurityGroupRule],
+  "AWS::EC2::SecurityGroupIngress": [cfnSecurityGroupIngressRule],
+  "AWS::EC2::NetworkAclEntry": [cfnNetworkAclEntryRule],
+  "AWS::EC2::Route": [cfnRouteRule],
+  "AWS::EC2::Subnet": [cfnSubnetRule],
+  "AWS::RDS::DBInstance": [cfnDbRule],
 };
 
 /**

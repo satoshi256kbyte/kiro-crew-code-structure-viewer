@@ -1,4 +1,5 @@
 // 構成図の、画面に出す文。docs/機能-IaCの構成図.md の決まり(「図の見方」の説明の文は、そこに書かれたとおり)。
+import type { IacSource } from "../core/iac-model";
 import type { DiagramResource, ResourceMark, ResourceState } from "../core/iac-diagram";
 
 /** 「図の見方」の項目と、説明の文。 */
@@ -65,6 +66,7 @@ export const NOTE_TEXT = {
   "for-each": "for_each は、展開していません",
   dynamic: "動的なブロックは、読んでいません",
   unresolved: "値が決められないものを含みます(未解決)",
+  macro: "変換(Transform)を使うので、展開したあとの姿とは違うことがあります",
 } as const;
 
 /** 箱の中の、短い断り。 */
@@ -75,6 +77,27 @@ export function memoOf(r: DiagramResource): string {
   if (r.notes.includes("count") || r.notes.includes("for-each")) parts.push("展開していません");
   if (r.notes.includes("dynamic")) parts.push("動的ブロック未読");
   if (r.notes.includes("unresolved")) parts.push("未解決あり");
+  if (r.notes.includes("macro")) parts.push("変換あり");
   const text = parts.join(" ・ ");
   return text.length > 30 ? `${text.slice(0, 29)}…` : text;
+}
+
+export const SOURCE_LABEL: Readonly<Record<IacSource, string>> = {
+  terraform: "Terraform",
+  cloudformation: "CloudFormation",
+  cdk: "CDK",
+};
+
+/** 箱に収まる長さにする。`front` は、後ろを残す(構成の名前)。全体は、箱の説明(title)に出す。 */
+export function fit(text: string, front: boolean, max = 30): string {
+  if (text.length <= max) return text;
+  return front ? `…${text.slice(-(max - 1))}` : `${text.slice(0, max - 1)}…`;
+}
+
+export const CDK_GUIDE =
+  "cdk synth を実行して cdk.out を作ってください。Sabun-miru は自動では実行しません";
+
+/** コピーできる、`cdk synth` のコマンド。フォルダーは、シェルで安全な引用にする。 */
+export function synthCommand(dir: string): string {
+  return dir === "." ? "cdk synth" : `cd '${dir.replaceAll("'", "'\\''")}' && cdk synth`;
 }

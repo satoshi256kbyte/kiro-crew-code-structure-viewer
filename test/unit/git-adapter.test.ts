@@ -8,6 +8,8 @@ import { loadFileDiff } from "../../src/core/file-diff-service";
 import { loadClassDiagram } from "../../src/core/class-diagram-service";
 import { createClassParser } from "../../src/adapters/class-parser";
 import { createHclParser } from "../../src/adapters/hcl-parser";
+import { createTemplateParser } from "../../src/adapters/template-parser";
+import { createWorkTreePort } from "../../src/adapters/work-tree";
 import { loadIacDiagram } from "../../src/core/iac-diagram-service";
 import { buildChangeTreeRepo, git } from "../fixtures/change-tree";
 import { buildWorktreeFixture } from "../fixtures/worktrees";
@@ -27,11 +29,16 @@ afterAll(() => {
 describe("createGitPort", () => {
   it("手元のブランチを、名前の順に返す", async () => {
     expect(await createGitPort(repo).listBranches()).toEqual([
+      "feature/cdk",
+      "feature/cdk-nobase",
+      "feature/cdk-none",
+      "feature/cfn",
       "feature/classes",
       "feature/coupling",
       "feature/diff",
       "feature/docs",
       "feature/iac",
+      "feature/iac-multi",
       "feature/iac-narrow",
       "feature/keywords",
       "feature/keywords-case",
@@ -559,5 +566,151 @@ describe("IaC の構成図(実際のリポジトリ)", () => {
   it("Terraform の変更がないブランチは、空", async () => {
     const v = await load("feature/docs");
     expect(v.resources).toEqual([]);
+  });
+});
+
+describe("IaC の構成図(CloudFormation と CDK。実際のリポジトリ)", () => {
+  const load = async (ref: string, source?: string) => {
+    const port = createGitPort(repo);
+    const result = await loadIacDiagram(port, port, createHclParser(), ref, {
+      source,
+      templateParser: createTemplateParser(),
+      workTree: createWorkTreePort(repo),
+    });
+    if (!result.ok) throw new Error(result.error);
+    return result.value;
+  };
+  const statusOf = (v: Awaited<ReturnType<typeof load>>) =>
+    Object.fromEntries(v.resources.map((r) => [r.id, r.status]));
+
+  it("feature/cfn: 中身で見つけたテンプレートだけを、状態、印つきで返す", async () => {
+    const v = await load("feature/cfn");
+    expect(v.source).toBe("cloudformation");
+    expect(v.sources).toEqual(["cloudformation"]);
+    expect(statusOf(v)).toMatchObject({
+      "cfn/stack.yaml:WebSg": "modified",
+      "cfn/stack.yaml:AppPolicy": "modified",
+      "cfn/stack.yaml:Queue": "modified",
+      "cfn/stack.yaml:Topic": "added",
+      "cfn/legacy.json:OldQueue": "deleted",
+      "cfn/stack.yaml:Vpc": "unchanged",
+      "cfn/nested.yaml:Inner": "added",
+      "cfn/macro.yaml:Fn": "added",
+    });
+    expect(
+      v.resources.some((r) => r.path.includes("settings") || r.path.includes("data.json")),
+    ).toBe(false);
+    expect(v.summary).toEqual({ permissionWidened: 1, networkWidened: 1 });
+    expect(v.notes).toMatchObject({ unreadableFiles: 1, secretFiles: 0 });
+    expect(v.edges).toContainEqual({ from: "cfn/stack.yaml:Topic", to: "cfn/stack.yaml:Queue" });
+    expect(v.resources.find((r) => r.id === "cfn/nested.yaml:Inner")).toMatchObject({
+      kind: "module",
+      source: "https://example.com/inner.yaml",
+    });
+    expect(v.resources.find((r) => r.id === "cfn/macro.yaml:Fn")?.notes).toEqual(["macro"]);
+  });
+
+  it("feature/cdk: コミットされた cdk.out を、基準と比べる", async () => {
+    const v = await load("feature/cdk");
+    expect(v.sources).toEqual(["cdk"]);
+    const byName = Object.fromEntries(v.resources.map((r) => [r.name, r]));
+    expect(byName["ChatStack/ChatFunction/ServiceRole"]?.marks[0]).toMatchObject({
+      category: "permission",
+      direction: "widened",
+    });
+    expect(byName["ChatStack/Jobs"]?.status).toBe("added");
+    expect(byName["ChatStack/Audit"]?.status).toBe("deleted");
+    expect(byName["ChatStack/Uploads"]?.status).toBe("unchanged");
+    expect(v.notes).toMatchObject({ baseMissing: false, cdkOutMissing: [] });
+  });
+
+  it("feature/iac-multi: 3 つの形式が、順に並び、それぞれ権限の広がりが 1 件", async () => {
+    const first = await load("feature/iac-multi");
+    expect(first.sources).toEqual(["terraform", "cloudformation", "cdk"]);
+    expect(first.source).toBe("terraform");
+    for (const source of ["terraform", "cloudformation", "cdk"]) {
+      const v = await load("feature/iac-multi", source);
+      expect(v.source).toBe(source);
+      expect(v.summary.permissionWidened).toBe(1);
+    }
+  });
+
+  it("feature/cdk-none: cdk.out がない。基準と先頭の cdk.out は、別のフォルダー", async () => {
+    const v = await load("feature/cdk-none");
+    expect(v.sources).toEqual(["cdk"]);
+    expect(v.resources).toEqual([]);
+    expect(v.notes.cdkOutMissing).toEqual(["api"]);
+  });
+
+  it("feature/cdk-nobase: 基準に cdk.out がない。比べない", async () => {
+    const v = await load("feature/cdk-nobase");
+    expect(v.notes.baseMissing).toBe(true);
+    expect(v.resources.length).toBeGreaterThan(0);
+    expect(v.resources.every((r) => r.status === "unchanged" && r.marks.length === 0)).toBe(true);
+    expect(v.summary).toEqual({ permissionWidened: 0, networkWidened: 0 });
+  });
+
+  it("開かれているブランチの、作業中のフォルダーの cdk.out を、先に読む。読むだけで、書かない", async () => {
+    const work = join(root, "cdk-work");
+    buildChangeTreeRepo(work);
+    git(work, "checkout", "-q", "feature/cdk-none");
+    mkdirSync(join(work, "api", "cdk.out"), { recursive: true });
+    writeFileSync(
+      join(work, "api", "cdk.out", "Api.template.json"),
+      JSON.stringify({
+        Resources: {
+          Q: { Type: "AWS::SQS::Queue", Metadata: { "aws:cdk:path": "Api/Q/Resource" } },
+        },
+      }),
+    );
+    const port = createGitPort(work);
+    const result = await loadIacDiagram(port, port, createHclParser(), "feature/cdk-none", {
+      templateParser: createTemplateParser(),
+      workTree: createWorkTreePort(work),
+    });
+    if (!result.ok) throw new Error(result.error);
+    expect(result.value.resources.map((r) => [r.name, r.status])).toEqual([["Api/Q", "unchanged"]]);
+    expect(result.value.notes).toMatchObject({ baseMissing: true, cdkOutMissing: [] });
+    expect(git(work, "status", "--porcelain").trim()).toBe("?? api/cdk.out/");
+    // ほかのブランチを見るときは、作業中のフォルダーの cdk.out を、読まない
+    const other = await loadIacDiagram(port, port, createHclParser(), "feature/cdk", {
+      templateParser: createTemplateParser(),
+      workTree: createWorkTreePort(work),
+    });
+    if (!other.ok) throw new Error(other.error);
+    expect(other.value.resources.map((r) => r.name)).not.toContain("Api/Q");
+  });
+
+  it("100 ファイルのテンプレートの更新を、3 秒以内に図にする(SC-003)", async () => {
+    const big = join(root, "big-cfn");
+    buildChangeTreeRepo(big);
+    const template = (n: number): string =>
+      `AWSTemplateFormatVersion: "2010-09-09"\nResources:\n${Array.from(
+        { length: 5 },
+        (_, j) =>
+          `  B${String(j)}:\n    Type: AWS::S3::Bucket\n    Properties:\n      BucketName: !Sub "v${String(n)}-\${AWS::Region}"\n`,
+      ).join("")}`;
+    const write = (n: number): void => {
+      for (let i = 0; i < 100; i += 1) {
+        mkdirSync(join(big, `t${String(i % 10)}`), { recursive: true });
+        writeFileSync(join(big, `t${String(i % 10)}`, `s${String(i)}.yaml`), template(n));
+      }
+    };
+    git(big, "checkout", "-q", "main");
+    write(1);
+    git(big, "add", "-A");
+    git(big, "commit", "-q", "-m", "cfn base");
+    git(big, "checkout", "-q", "-b", "feature/many-cfn");
+    write(2);
+    git(big, "commit", "-q", "-am", "cfn many");
+    const port = createGitPort(big);
+    const started = performance.now();
+    const r = await loadIacDiagram(port, port, createHclParser(), "feature/many-cfn", {
+      source: "cloudformation",
+      templateParser: createTemplateParser(),
+      workTree: createWorkTreePort(big),
+    });
+    expect(performance.now() - started).toBeLessThan(3000);
+    expect(r).toMatchObject({ ok: true, value: { notes: { truncated: true } } });
   });
 });

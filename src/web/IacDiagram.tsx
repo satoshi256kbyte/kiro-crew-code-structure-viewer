@@ -1,9 +1,21 @@
 // 構成図の画面。文字は、Preact が文字として入れる(HTML として解釈させない。constitution II)。
-import { useState } from "preact/hooks";
+import { useEffect, useState } from "preact/hooks";
 import type { DiagramResource, ResourceMark } from "../core/iac-diagram";
 import type { IacDiagramResponse } from "../core/iac-diagram-service";
 import { BOX_HEIGHT, BOX_WIDTH, layoutIac } from "./iac-layout";
-import { IAC_LEGEND, MARK_SYMBOL, markTip, memoOf, NOTE_TEXT, STATUS_TEXT } from "./iac-text";
+import type { IacSource } from "../core/iac-model";
+import {
+  CDK_GUIDE,
+  fit,
+  IAC_LEGEND,
+  MARK_SYMBOL,
+  markTip,
+  memoOf,
+  NOTE_TEXT,
+  SOURCE_LABEL,
+  STATUS_TEXT,
+  synthCommand,
+} from "./iac-text";
 import type { ApiState } from "./use-api";
 import { useApi } from "./use-api";
 
@@ -150,10 +162,10 @@ function Diagram({
               <rect class={`frame ${r.status}`} width={BOX_WIDTH} height={BOX_HEIGHT} rx="4" />
               <rect class={`stripe ${r.status}`} width="6" height={BOX_HEIGHT} rx="2" />
               <text class="kind" x={BOX_WIDTH / 2} y="20">
-                {r.type}
+                {fit(r.type, false)}
               </text>
               <text class="name" x={BOX_WIDTH / 2} y="42">
-                {r.name}
+                {fit(r.name, true)}
               </text>
               <text class="memo" x={BOX_WIDTH / 2} y="61">
                 {memoOf(r)}
@@ -279,6 +291,11 @@ function Notes({ notes }: { notes: IacDiagramResponse["notes"] }) {
         <p class="note">{`読めないファイル: ${String(notes.unreadableFiles)} 件`}</p>
       )}
       {notes.truncated && <p class="note">リソースが多いので、200 までを出しました</p>}
+      {notes.baseMissing && (
+        <p class="note">
+          基準の cdk.out がないので、差は比べていません(いまの構成だけを出しています)
+        </p>
+      )}
       {notes.unresolvedResources > 0 && (
         <p class="note">{`読み切れていないリソース: ${String(notes.unresolvedResources)} 件`}</p>
       )}
@@ -286,6 +303,42 @@ function Notes({ notes }: { notes: IacDiagramResponse["notes"] }) {
         <p class="note">{`データ: ${String(notes.dataSources)} 件は、箱にしていません`}</p>
       )}
     </>
+  );
+}
+
+function CdkGuide({ dirs }: { dirs: readonly string[] }) {
+  const [copied, setCopied] = useState<string | null>(null);
+  return (
+    <section class="iac-cdk-guide" aria-label="cdk.out の案内">
+      <p>{CDK_GUIDE}</p>
+      {dirs.map((dir) => {
+        const command = synthCommand(dir);
+        return (
+          <p key={dir}>
+            <code class="iac-command">{command}</code>{" "}
+            <button
+              type="button"
+              onClick={() => {
+                navigator.clipboard.writeText(command).then(
+                  () => {
+                    setCopied(command);
+                  },
+                  () => {
+                    setCopied("");
+                  },
+                );
+              }}
+            >
+              コピー
+            </button>
+            {copied === command && <span role="status">コピーしました</span>}
+            {copied === "" && (
+              <span role="status">コピーできませんでした。選んでコピーしてください</span>
+            )}
+          </p>
+        );
+      })}
+    </section>
   );
 }
 
@@ -307,8 +360,13 @@ function Body({ data }: { data: IacDiagramResponse }) {
         </p>
       )}
       <Notes notes={data.notes} />
+      {data.source === "cdk" && data.notes.cdkOutMissing.length > 0 && (
+        <CdkGuide dirs={data.notes.cdkOutMissing} />
+      )}
       {data.resources.length === 0 ? (
-        <p>変更したファイルに、Terraform はありません</p>
+        data.source === "cdk" && data.notes.cdkOutMissing.length > 0 ? null : (
+          <p>{`変更したファイルに、${SOURCE_LABEL[data.source ?? "terraform"]} はありません`}</p>
+        )
       ) : (
         <>
           <Legend />
@@ -330,10 +388,50 @@ function Body({ data }: { data: IacDiagramResponse }) {
   );
 }
 
-export function IacDiagramView({ state }: { state: ApiState<IacDiagramResponse> }) {
+function SourceSwitch({
+  sources,
+  current,
+  onChange,
+}: {
+  sources: readonly IacSource[];
+  current: IacSource | null;
+  onChange: (source: IacSource) => void;
+}) {
+  if (sources.length < 2) return null;
+  return (
+    <div class="iac-sources" role="radiogroup" aria-label="形式">
+      {sources.map((s) => (
+        <label key={s}>
+          <input
+            type="radio"
+            name="iac-source"
+            checked={current === s}
+            onChange={() => {
+              onChange(s);
+            }}
+          />
+          {SOURCE_LABEL[s]}
+        </label>
+      ))}
+    </div>
+  );
+}
+
+export function IacDiagramView({
+  state,
+  sources = [],
+  current = null,
+  onSource = () => undefined,
+}: {
+  state: ApiState<IacDiagramResponse>;
+  sources?: readonly IacSource[];
+  current?: IacSource | null;
+  onSource?: (source: IacSource) => void;
+}) {
   return (
     <section class="iac-diagram" aria-label="構成図">
       <h2>構成図</h2>
+      <SourceSwitch sources={sources} current={current} onChange={onSource} />
       {state.kind === "loading" && <p>読み込み中</p>}
       {state.kind === "error" && <p role="alert">{state.message}</p>}
       {state.kind === "ready" && <Body data={state.data} />}
@@ -341,8 +439,32 @@ export function IacDiagramView({ state }: { state: ApiState<IacDiagramResponse> 
   );
 }
 
-/** 構成図のタブを開いたときに、読み込む。 */
+/** 構成図のタブを開いたときに、読み込む。形式の選びは、ブランチを替えると、初めに戻る。 */
 export function IacDiagramSection({ branch }: { branch: string }) {
-  const state = useApi<IacDiagramResponse>("/api/iac-diagram", branch);
-  return <IacDiagramView state={state} />;
+  const [choice, setChoice] = useState<{ branch: string; source: IacSource } | null>(null);
+  const [known, setKnown] = useState<{ branch: string; sources: readonly IacSource[] } | null>(
+    null,
+  );
+  const picked = choice !== null && choice.branch === branch ? choice.source : null;
+  const state = useApi<IacDiagramResponse>(
+    "/api/iac-diagram",
+    branch,
+    picked === null ? "" : `&source=${picked}`,
+  );
+  // 読み込み中も、切り替えを消さない(直前に読んだ、形式の一覧を使う)
+  useEffect(() => {
+    if (state.kind === "ready") setKnown({ branch, sources: state.data.sources });
+  }, [state, branch]);
+  const sources = known?.branch === branch ? known.sources : [];
+  const current = picked ?? (state.kind === "ready" ? state.data.source : null);
+  return (
+    <IacDiagramView
+      state={state}
+      sources={sources}
+      current={current}
+      onSource={(source) => {
+        setChoice({ branch, source });
+      }}
+    />
+  );
 }

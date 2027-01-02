@@ -66,3 +66,43 @@ describe("createWorkTreePort", () => {
     expect(await port.readWorkFile("coverage.xml\0x")).toBeNull();
   });
 });
+
+describe("createWorkTreePort の listWorkFiles", () => {
+  it("フォルダーの直下の、普通のファイルの名前を、名前の順に返す(フォルダーとリンクは除く)", async () => {
+    const port = createWorkTreePort(repo);
+    expect(await port.listWorkFiles("coverage")).toEqual(["lcov.info"]);
+    mkdirSync(join(repo, "out", "inner"), { recursive: true });
+    writeFileSync(join(repo, "out", "b.json"), "{}");
+    writeFileSync(join(repo, "out", "a.json"), "{}");
+    symlinkSync(join(repo, "coverage.xml"), join(repo, "out", "link.json"));
+    expect(await port.listWorkFiles("out")).toEqual(["a.json", "b.json"]);
+  });
+  it("100 件までに絞る", async () => {
+    mkdirSync(join(repo, "many"), { recursive: true });
+    for (let i = 0; i < 105; i += 1)
+      writeFileSync(join(repo, "many", `f${String(i).padStart(3, "0")}`), "");
+    const names = await createWorkTreePort(repo).listWorkFiles("many");
+    expect(names).toHaveLength(100);
+    expect(names[0]).toBe("f000");
+  });
+  it("ない、空、リポジトリの直下、外へ出る、リンクで外へ出る、ファイルを指すものは、空", async () => {
+    const port = createWorkTreePort(repo);
+    for (const path of [
+      "nothing",
+      "",
+      "..",
+      "../",
+      "a/../../x",
+      "/etc",
+      "link-dir",
+      "coverage.xml",
+      "x\0y",
+    ]) {
+      expect(await port.listWorkFiles(path)).toEqual([]);
+    }
+    expect(await createWorkTreePort(join(dir, "no-repo")).listWorkFiles("coverage")).toEqual([]);
+  });
+  it("リポジトリの直下そのもの(`.`)は、空", async () => {
+    expect(await createWorkTreePort(repo).listWorkFiles(".")).toEqual([]);
+  });
+});

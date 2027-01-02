@@ -1,5 +1,5 @@
-// IaC の、形式に依存しない形。読み手(src/adapters/hcl-parser.ts など)がこの形を返し、比較、判定、画面は、この形だけを見る。
-// CloudFormation と AWS CDK は、同じ形を返す読み手を足す(docs/IaCの判定.md)。ここには、git の起動も、ファイルの読み書きもない。
+// IaC の、形式に依存しない形。読み手(src/adapters/hcl-parser.ts、src/core/cfn-read.ts)がこの形を返し、比較、判定、画面は、この形だけを見る。
+// CloudFormation と AWS CDK は、同じ形を返す(docs/IaCの判定.md)。ここには、git の起動も、ファイルの読み書きもない。
 
 /** 別のものを指す値(`aws_vpc.main.id`)。添字は落とす。 */
 export class HclRef {
@@ -71,7 +71,21 @@ export type IacValue =
   | HclRef
   | HclUnresolved;
 
-export type IacNote = "count" | "for-each" | "dynamic" | "unresolved";
+/** 図に出す形式。 */
+export type IacSource = "terraform" | "cloudformation" | "cdk";
+export const IAC_SOURCES: readonly IacSource[] = ["terraform", "cloudformation", "cdk"];
+
+/** CloudFormation のテンプレート(JSON、YAML)を、短い書き方も長い書き方にそろえた、JSON の値。 */
+export type TemplateValue =
+  | string
+  | number
+  | boolean
+  | null
+  | readonly TemplateValue[]
+  | { readonly [key: string]: TemplateValue };
+
+/** `macro`: CloudFormation の `Transform`(マクロ、SAM)を使うテンプレート。 */
+export type IacNote = "count" | "for-each" | "dynamic" | "unresolved" | "macro";
 
 /** リソース(またはモジュールの呼び出し)1 つ。形式に依存しない。 */
 export interface IacResource {

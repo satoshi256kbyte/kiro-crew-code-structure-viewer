@@ -3,6 +3,7 @@ import { serve, type ServerType } from "@hono/node-server";
 import { createClassParser } from "../adapters/class-parser";
 import { createGitPort } from "../adapters/git";
 import { createHclParser } from "../adapters/hcl-parser";
+import { createTemplateParser } from "../adapters/template-parser";
 import { createRepoLayoutPort } from "../adapters/repo-layout";
 import { createWorkTreePort } from "../adapters/work-tree";
 import { readListenConfig, readTargetConfig } from "../core/config";
@@ -30,6 +31,7 @@ export function startServer(env: Readonly<Record<string, string | undefined>>): 
           tree: git,
           classParser: createClassParser(),
           hclParser: createHclParser(),
+          templateParser: createTemplateParser(),
           workTree: createWorkTreePort(targetRepo),
           repoName: basename(targetRepo),
           check: async () => {
