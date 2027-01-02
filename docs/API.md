@@ -382,7 +382,7 @@
   同じフォルダーの中では、一意。
 - `kind` は `resource`、`module`。`module` のとき、`type` は `module`、`source` に、書かれた `source` の文字(未解決のときは `null`)。
 - `status` は `added`、`modified`、`deleted`、`unchanged`。`deleted` は、基準から分かれたところの中身から読む。
-  変更のないフォルダー内のリソースで、変更したリソースと線でつながるものは `unchanged`(1 段だけ)。
+  変更したファイルの中の、変わっていないリソースも `unchanged`。変更のないファイルのリソースは、変更したリソースが指すものだけを `unchanged` で返す(1 段だけ)。
 - 更新かどうかは、設定の値(空白、並び、コメントを除いた、決まった形)の違いで決める。
 - `path` は、リソースが書かれたファイル(削除は、基準の側のファイル)。
 - `count` は、`count` が数で書かれているときの数(1 を含む)。書かれていない、数でないときは `null`。
@@ -396,7 +396,7 @@
   `tone` は、`widened` なら `red`、`narrowed` は、危険が残れば `yellow`、なくなれば `green`。`reasons` は、変化を、平らな言葉で説明した文(5 まで)。
   変化がなければ、空の配列。1 つのリソースに、`category` ごとに最大 1 つ。
 - `edges` は、設定が、別のリソースを指す関係。`from` が使う側。同じ組は 1 つ。自分自身への線と、図にないリソースへの線は、返さない。
-  `depends_on` の指す先も含む。変更のないフォルダーのリソースから、変更したリソースへの線は、たどらない。
+  `depends_on` の指す先も含む。変更のないファイルから足したリソースから出る線は、返さない(1 段だけ)。
 - `summary.permissionWidened`、`summary.networkWidened` は、`direction` が `widened` の `marks` を持つリソースの数。
 - `notes.unreadableFiles`: 読めなかったファイル(1 MB を超える、形が読み取れない)の数。`notes.secretFiles`: 秘密を含みうるファイル
   (`.tfstate`、`.tfstate.backup`、`.tfvars`、`.tfvars.json`、`.auto.tfvars`)の、変更したものの数。読まない。鍵や認証情報のファイル(constitution II)は、読まず、数えない。
