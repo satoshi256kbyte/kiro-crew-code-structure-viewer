@@ -12,6 +12,7 @@ export const API_PATHS: readonly string[] = [
   "/api/change-tree",
   "/api/file-diff",
   "/api/class-diagram",
+  "/api/iac-diagram",
   "/api/metrics",
   "/api/keywords",
   "/api/worktrees",

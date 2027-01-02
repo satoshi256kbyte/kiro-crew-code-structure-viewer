@@ -57,6 +57,7 @@
   },
   "dependencies": {
     "@hono/node-server": "2.2.0",
+    "@tree-sitter-grammars/tree-sitter-hcl": "1.2.0",
     "hono": "5.0.6",
     "tree-sitter-python": "0.25.0",
     "tree-sitter-typescript": "0.23.2",

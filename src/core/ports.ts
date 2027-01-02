@@ -1,3 +1,5 @@
+import type { HclDocument } from "./iac-model";
+
 // 対象のリポジトリを読む口。実装は src/adapters/git.ts(constitution I)。
 // 引数のブランチ名は、手元のブランチの一覧にあるものだけを渡す(src/core/change-tree-service.ts が守る)。
 export interface GitPort {
@@ -28,6 +30,14 @@ export interface GitPort {
    * 名前は、識別子の形のものだけを渡す(src/core/class-diagram.ts が守る)。
    */
   findBaseClassFiles(base: string, branch: string, names: readonly string[]): Promise<string[]>;
+}
+
+/** ファイルの一覧を読む口。実装は src/adapters/git.ts(`git ls-tree`)。読むだけ。引数のブランチ名は、手元のブランチの一覧にあるものだけを渡す。 */
+export interface TreeListPort {
+  /** ブランチの先頭にある、すべてのファイルのパス。 */
+  listBranchFiles(branch: string): Promise<string[]>;
+  /** 基準から分かれたところにある、すべてのファイルのパス。分かれたところがなければ空。 */
+  listBaseFiles(base: string, branch: string): Promise<string[]>;
 }
 
 export type ClassKind = "class" | "interface";
@@ -83,4 +93,10 @@ export interface RepoLayoutPort {
   readSmall(path: string): Promise<string | null>;
   /** フォルダーの直下の、フォルダーの名前(100 件まで。名前の順)。読めないときは空。 */
   listDirs(path: string): Promise<string[]>;
+}
+
+/** IaC(Terraform)のファイルの文字から、ブロックと値を読み取る口。実装は src/adapters/hcl-parser.ts。対象のコードは動かさない。 */
+export interface HclParserPort {
+  /** 形が読み取れなければ null。 */
+  parse(path: string, source: string): Promise<HclDocument | null>;
 }

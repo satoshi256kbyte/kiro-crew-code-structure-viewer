@@ -350,6 +350,7 @@ describe("作業ツリーの一覧と、開けない理由", () => {
       "/api/change-tree",
       "/api/file-diff?path=a",
       "/api/class-diagram",
+      "/api/iac-diagram",
       "/api/metrics",
       "/api/keywords",
     ]) {

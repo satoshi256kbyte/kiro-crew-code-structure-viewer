@@ -7,6 +7,8 @@ import { loadChangeTree } from "../../src/core/change-tree-service";
 import { loadFileDiff } from "../../src/core/file-diff-service";
 import { loadClassDiagram } from "../../src/core/class-diagram-service";
 import { createClassParser } from "../../src/adapters/class-parser";
+import { createHclParser } from "../../src/adapters/hcl-parser";
+import { loadIacDiagram } from "../../src/core/iac-diagram-service";
 import { buildChangeTreeRepo, git } from "../fixtures/change-tree";
 import { buildWorktreeFixture } from "../fixtures/worktrees";
 
@@ -29,6 +31,8 @@ describe("createGitPort", () => {
       "feature/coupling",
       "feature/diff",
       "feature/docs",
+      "feature/iac",
+      "feature/iac-narrow",
       "feature/keywords",
       "feature/keywords-case",
       "feature/methods",
@@ -416,5 +420,144 @@ describe("作業ツリーでも、読み取りのコマンドが動く", () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+});
+
+describe("ファイルの一覧(listBranchFiles、listBaseFiles)", () => {
+  it("ブランチの先頭と、基準から分かれたところの、すべてのファイルを、パスで返す", async () => {
+    const port = createGitPort(repo);
+    const head = await port.listBranchFiles("feature/iac");
+    const base = await port.listBaseFiles("main", "feature/iac");
+    expect(head).toContain("infra/legacy.tf.json");
+    expect(head).toContain("infra/modules/net/main.tf");
+    expect(base).not.toContain("infra/legacy.tf.json");
+    expect(base).toContain("infra/main.tf");
+    expect(head.every((p) => !p.includes("\0") && p !== "")).toBe(true);
+  });
+
+  it("日本語や空白を含むパスも、そのまま返す", async () => {
+    const files = await createGitPort(repo).listBranchFiles("feature/tree");
+    expect(files).toContain("docs/日本語 ファイル.md");
+  });
+
+  it("基準との分かれたところがなければ、基準側は空", async () => {
+    const orphan = join(root, "orphan");
+    mkdirSync(orphan);
+    git(orphan, "init", "-q");
+    writeFileSync(join(orphan, "a.txt"), "a");
+    git(orphan, "add", "-A");
+    git(orphan, "commit", "-q", "-m", "a");
+    git(orphan, "checkout", "-q", "--orphan", "other");
+    git(orphan, "commit", "-q", "--allow-empty", "-m", "b");
+    const port = createGitPort(orphan);
+    expect(await port.listBaseFiles("other", "master")).toEqual([]);
+    await expect(port.listBranchFiles("nope")).rejects.toThrow(/^git ls-tree failed$/);
+  });
+});
+
+describe("IaC の構成図(実際のリポジトリ)", () => {
+  const load = async (ref: string) => {
+    const port = createGitPort(repo);
+    const result = await loadIacDiagram(port, port, createHclParser(), ref);
+    if (!result.ok) throw new Error(result.error);
+    return result.value;
+  };
+  const statusOf = (v: Awaited<ReturnType<typeof load>>) =>
+    Object.fromEntries(v.resources.map((r) => [r.id, r.status]));
+
+  it("feature/iac: 状態、印、読み切れないもの、読まないファイル", async () => {
+    const v = await load("feature/iac");
+    expect(statusOf(v)).toEqual({
+      "infra/aws_security_group.web": "modified",
+      "infra/aws_iam_policy.app": "modified",
+      "infra/aws_db_instance.db": "modified",
+      "infra/aws_instance.web": "added",
+      "infra/aws_s3_bucket.news": "added",
+      "infra/aws_security_group.dyn": "added",
+      "infra/aws_s3_bucket.marks": "added",
+      "infra/module.net": "added",
+      "infra/aws_sns_topic.legacy": "added",
+      "infra/aws_instance.old": "deleted",
+      "infra/aws_vpc.main": "unchanged",
+      "infra/aws_subnet.a": "unchanged",
+      "infra/aws_security_group.open": "unchanged",
+      "infra/aws_iam_policy.wide": "unchanged",
+      "infra/aws_s3_bucket.logs": "unchanged",
+      "infra/aws_route_table.public": "unchanged",
+      "infra/aws_kms_key.k": "unchanged",
+    });
+    expect(v.summary).toEqual({ permissionWidened: 1, networkWidened: 1 });
+    const web = v.resources.find((r) => r.id === "infra/aws_security_group.web");
+    expect(web?.marks).toMatchObject([
+      {
+        category: "network",
+        direction: "widened",
+        reasons: ["全世界(0.0.0.0/0)から、tcp の 22 番のポートへ入れる決めが増えた"],
+      },
+    ]);
+    const db = v.resources.find((r) => r.id === "infra/aws_db_instance.db");
+    expect(db?.changes).toEqual([{ name: "password", before: null, after: null, hidden: true }]);
+    expect(v.resources.find((r) => r.id === "infra/aws_instance.web")).toMatchObject({
+      count: 2,
+      notes: [],
+    });
+    expect(v.resources.find((r) => r.id === "infra/aws_s3_bucket.news")?.notes).toContain(
+      "for-each",
+    );
+    expect(v.resources.find((r) => r.id === "infra/aws_security_group.dyn")?.notes).toContain(
+      "dynamic",
+    );
+    expect(v.resources.find((r) => r.id === "infra/module.net")?.source).toBe("./modules/net");
+    expect(v.edges).toContainEqual({ from: "infra/aws_instance.web", to: "infra/aws_subnet.a" });
+    expect(v.edges).toContainEqual({
+      from: "infra/aws_s3_bucket.marks",
+      to: "infra/aws_kms_key.k",
+    });
+    expect(v.edges.some((e) => e.from === "infra/aws_kms_key.k")).toBe(false);
+    expect(v.notes).toMatchObject({ secretFiles: 2, dataSources: 1, unreadableFiles: 0 });
+    expect(JSON.stringify(v)).not.toContain("from-tfvars");
+    expect(JSON.stringify(v)).not.toContain("secret2");
+  });
+
+  it("feature/iac-narrow: 狭まった(黄と緑)。赤い知らせの数は 0", async () => {
+    const v = await load("feature/iac-narrow");
+    expect(v.summary).toEqual({ permissionWidened: 0, networkWidened: 0 });
+    const marks = Object.fromEntries(v.resources.map((r) => [r.id, r.marks[0]?.tone]));
+    expect(marks["infra/aws_iam_policy.wide"]).toBe("yellow");
+    expect(marks["infra/aws_security_group.open"]).toBe("green");
+  });
+
+  it("100 ファイルの更新を、3 秒以内に図にする(SC-003)", async () => {
+    const big = join(root, "big-iac");
+    buildChangeTreeRepo(big);
+    const tf = (n: number, k: number): string =>
+      Array.from(
+        { length: 5 },
+        (_, j) =>
+          `resource "aws_s3_bucket" "b${String(k)}_${String(j)}" {\n  bucket = "v${String(n)}"\n  tags = { A = "1" }\n}\n`,
+      ).join("\n");
+    const write = (n: number): void => {
+      for (let i = 0; i < 100; i += 1) {
+        mkdirSync(join(big, `m${String(i % 10)}`), { recursive: true });
+        writeFileSync(join(big, `m${String(i % 10)}`, `f${String(i)}.tf`), tf(n, i));
+      }
+    };
+    git(big, "checkout", "-q", "main");
+    write(1);
+    git(big, "add", "-A");
+    git(big, "commit", "-q", "-m", "iac base");
+    git(big, "checkout", "-q", "-b", "feature/many-iac");
+    write(2);
+    git(big, "commit", "-q", "-am", "iac many");
+    const port = createGitPort(big);
+    const started = performance.now();
+    const r = await loadIacDiagram(port, port, createHclParser(), "feature/many-iac");
+    expect(performance.now() - started).toBeLessThan(3000);
+    expect(r).toMatchObject({ ok: true, value: { notes: { truncated: true } } });
+  });
+
+  it("Terraform の変更がないブランチは、空", async () => {
+    const v = await load("feature/docs");
+    expect(v.resources).toEqual([]);
   });
 });

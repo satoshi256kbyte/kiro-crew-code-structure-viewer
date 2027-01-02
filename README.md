@@ -24,6 +24,18 @@ kirocrew app enable sabun-miru
 更新(`kirocrew app update sabun-miru --source …`)、外し方、開いてよいフォルダーの決め方は、
 [docs/Kiro-Crewへの登録.md](docs/Kiro-Crewへの登録.md) にあります。
 
+## 構成図(IaC)を見るときの注意
+
+赤くなっていなくても、安全とは限りません。
+
+構成図は、`.tf` のファイルの文字を読んで作ります。Terraform は動かしません。そのため、次のものは、全部は読み切れません。
+
+- 変数、`for_each`、`count`
+- モジュールの中身
+- IAM の `Condition` と `Deny`
+
+読み切れないものがあるときは、画面に、その旨が出ます。マージの前の確認には、Terraform の `plan` と、セキュリティの検査も使ってください。
+
 ## 起動(Docker。単体の画面)
 
 ```bash

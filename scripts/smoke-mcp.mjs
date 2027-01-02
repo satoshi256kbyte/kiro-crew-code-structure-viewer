@@ -68,6 +68,10 @@ try {
   git(repo, "commit", "-q", "-m", "init");
   git(repo, "checkout", "-q", "-b", "feature/x");
   writeFileSync(join(repo, "b.py"), "class B(A):\n    def f(self):\n        return 1\n");
+  writeFileSync(
+    join(repo, "main.tf"),
+    'resource "aws_s3_bucket" "smoke" {\n  acl = "public-read"\n}\n',
+  );
   git(repo, "add", "-A");
   git(repo, "commit", "-q", "-m", "b");
   git(repo, "checkout", "-q", "main");
@@ -151,6 +155,20 @@ try {
   assert.equal(api.structuredContent.status, 200);
   const diagram = JSON.parse(api.structuredContent.body);
   assert.ok(JSON.stringify(diagram).includes('"B"'), "クラス B が、クラス図にあること");
+  // IaC の構成図(HCL の文法の wasm が、束の中から読めること)
+  const iacApi = await tool("sabun_miru_api", {
+    repo: wt,
+    method: "GET",
+    path: "/api/iac-diagram",
+    query: { ref: "feature/x" },
+  });
+  assert.equal(iacApi.structuredContent.status, 200);
+  const iac = JSON.parse(iacApi.structuredContent.body);
+  assert.ok(
+    JSON.stringify(iac).includes("aws_s3_bucket.smoke"),
+    "S3 のリソースが、構成図にあること",
+  );
+  assert.equal(iac.summary.permissionWidened, 1);
   // 範囲の外は断る
   const outside = await tool("open_sabun_miru", { repoPath: tmpdir() });
   assert.equal(outside.isError, true);

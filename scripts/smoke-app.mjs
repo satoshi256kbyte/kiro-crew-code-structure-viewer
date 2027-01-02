@@ -97,6 +97,10 @@ try {
   git(repo, "commit", "-q", "-m", "init");
   git(repo, "checkout", "-q", "-b", "feature/x");
   writeFileSync(join(repo, "b.py"), "class B(A):\n    def f(self):\n        return 1\n");
+  writeFileSync(
+    join(repo, "main.tf"),
+    'resource "aws_s3_bucket" "smoke" {\n  acl = "public-read"\n}\n',
+  );
   git(repo, "add", "-A");
   git(repo, "commit", "-q", "-m", "b");
   git(repo, "checkout", "-q", "main");
@@ -164,6 +168,14 @@ try {
   const diagram = await signed("GET", q("/api/class-diagram", { repo: wt, ref: "feature/x" }));
   assert.equal(diagram.status, 200);
   assert.ok(JSON.stringify(diagram.json).includes('"B"'), "クラス B(wasm が束から読めること)");
+  // IaC の構成図(HCL の文法の wasm が、束から読めること)
+  const iac = await signed("GET", q("/api/iac-diagram", { repo: wt, ref: "feature/x" }));
+  assert.equal(iac.status, 200);
+  assert.ok(
+    JSON.stringify(iac.json).includes("aws_s3_bucket.smoke"),
+    "S3 のリソースが、構成図にあること",
+  );
+  assert.equal(iac.json.summary.permissionWidened, 1);
   const outside = await signed("GET", q("/api/resolve", { repo: tmpdir() }));
   assert.equal(outside.json.error, "not-allowed");
   assert.equal(stderr, "", `標準エラーに出力がある: ${stderr}`);

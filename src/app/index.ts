@@ -1,4 +1,5 @@
 // App のバックエンドの入口。wasm は、束の中身で渡す(1 ファイルの配布。scripts/build-app.mjs)。
+import hclWasm from "../../node_modules/@tree-sitter-grammars/tree-sitter-hcl/tree-sitter-hcl.wasm";
 import pythonWasm from "../../node_modules/tree-sitter-python/tree-sitter-python.wasm";
 import tsxWasm from "../../node_modules/tree-sitter-typescript/tree-sitter-tsx.wasm";
 import typescriptWasm from "../../node_modules/tree-sitter-typescript/tree-sitter-typescript.wasm";
@@ -10,6 +11,7 @@ const server = startAppBackend({
   parserAssets: {
     runtime: runtimeWasm,
     grammars: {
+      "@tree-sitter-grammars/tree-sitter-hcl/tree-sitter-hcl.wasm": hclWasm,
       "tree-sitter-python/tree-sitter-python.wasm": pythonWasm,
       "tree-sitter-typescript/tree-sitter-typescript.wasm": typescriptWasm,
       "tree-sitter-typescript/tree-sitter-tsx.wasm": tsxWasm,

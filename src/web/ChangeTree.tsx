@@ -7,7 +7,7 @@ import type { DiffView } from "../core/file-diff";
 import type { ClassDiagramResponse } from "../core/class-diagram-service";
 import type { FileMetrics, MetricsResponse } from "../core/metrics-service";
 import { hiddenKey } from "../core/metric-preferences";
-import { ClassDiagramView } from "./ClassDiagram";
+import { DiagramTabs } from "./DiagramTabs";
 import { FileDiffView } from "./FileDiff";
 import type { KeywordCount } from "../core/keywords";
 import { sortByOrder } from "../core/keyword-order";
@@ -275,7 +275,7 @@ function Changes({
       </div>
       <KeywordSummary state={keywords} prefs={prefs} />
       <MetricsPanel repo={data.repo} metrics={metrics} diagram={diagram} />
-      <ClassDiagramView state={diagram} />
+      <DiagramTabs branch={branch} classDiagram={diagram} />
       {openPath !== null && (
         <FileDiffView branch={branch} path={openPath} view={view} onView={onView} />
       )}
