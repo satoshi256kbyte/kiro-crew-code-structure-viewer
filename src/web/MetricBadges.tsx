@@ -1,4 +1,5 @@
 // 変更ツリーのファイルの行の、指標のバッジ。文字は、Preact が文字として入れる(constitution II)。
+import type { FreshnessEntry } from "../core/freshness";
 import type { FileMetrics, MetricValue } from "../core/metrics-service";
 import {
   FILE_METRICS,
@@ -12,10 +13,26 @@ import {
   type Tone,
 } from "../core/metrics";
 import { HelpTip } from "./HelpTip";
+import { MAYBE_EXPLAIN, MAYBE_MARK } from "./freshness-text";
 import { METRIC_EXPLAIN, METRIC_LABEL } from "./metric-text";
 
 /** 「言語:指標」の形の、レポートが読めなかった組の集まり。 */
 export type UnavailableSet = ReadonlySet<string>;
+
+/** 古いかもしれないレポート(`state` が `stale`)の、「言語:指標」の集まり。 */
+export const staleKeys = (data: { freshness: readonly FreshnessEntry[] }): UnavailableSet =>
+  new Set(
+    data.freshness.filter((e) => e.state === "stale").map((e) => `${e.language}:${e.metric}`),
+  );
+
+/** 数字の横の、「かもしれない」の印。マウスを載せる(フォーカスする)と、説明が出る。 */
+export function MaybeMark() {
+  return (
+    <span class="maybe-stale" title={MAYBE_EXPLAIN} data-maybe-stale="">
+      {MAYBE_MARK}
+    </span>
+  );
+}
 
 export interface Reading {
   readonly tone: Tone;
@@ -54,9 +71,11 @@ export function read(metric: FileMetricId, value: MetricValue, unavailable: bool
 export function MetricBadges({
   file,
   unavailable,
+  stale,
 }: {
   file: FileMetrics;
   unavailable: UnavailableSet;
+  stale: UnavailableSet;
 }) {
   // 削除したファイルは、TODO の減り(▼N)だけを出す
   if (file.status === "deleted") {
@@ -73,14 +92,15 @@ export function MetricBadges({
         shouldShowBadge(metric, file.metrics[metric].head, file.metrics[metric].base),
       ).map((metric) => {
         const r = read(metric, file.metrics[metric], unavailable.has(`${file.language}:${metric}`));
-        const text = `${METRIC_LABEL[metric]} ${r.value}${r.compare === null ? "" : ` (${r.compare})`}`;
+        const maybe = stale.has(`${file.language}:${metric}`) && file.metrics[metric].head !== null;
+        const text = `${METRIC_LABEL[metric]} ${r.value}${r.compare === null ? "" : ` (${r.compare})`}${maybe ? ` ${MAYBE_MARK}` : ""}`;
         return (
           <HelpTip
             key={metric}
             className="badge metric-badge"
             metric={metric}
             tone={r.tone}
-            text={METRIC_EXPLAIN[metric]}
+            text={maybe ? `${METRIC_EXPLAIN[metric]}${MAYBE_EXPLAIN}` : METRIC_EXPLAIN[metric]}
           >
             {text}
           </HelpTip>

@@ -13,11 +13,13 @@
 // feature/keywords、feature/nokeywords: 注意キーワード(中身は test/fixtures/keywords.ts)
 // feature/metrics-rest、feature/metrics-rest-missing: 指標の残り(中身は test/fixtures/metrics-rest.ts)
 // feature/iac、feature/iac-narrow: IaC の構成図(Terraform。中身は test/fixtures/iac.ts)
+// feature/fresh-*: 成果物の鮮度の案内(中身は test/fixtures/freshness.ts)
 // feature/cfn、feature/cdk、feature/iac-multi、feature/cdk-none、feature/cdk-nobase: CloudFormation と CDK(中身は test/fixtures/iac-cfn.ts)
 import { execFileSync } from "node:child_process";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { addIacBranches, putIacBaseFiles } from "./iac.ts";
+import { addFreshnessBranches } from "./freshness.ts";
 import { addIacCfnBranches, putIacCfnBaseFiles } from "./iac-cfn.ts";
 import { addKeywordBranches, putKeywordBaseFiles } from "./keywords.ts";
 import { addRestBranches, putRestBaseFiles } from "./metrics-rest.ts";
@@ -396,6 +398,7 @@ export function buildChangeTreeRepo(dir: string): void {
   addRestBranches(dir, git);
   addIacBranches(dir, put, git);
   addIacCfnBranches(dir, put, git);
+  addFreshnessBranches(dir, put, git);
 
   git(dir, "checkout", "-q", "-b", "feature/diff", "main");
   const changed = longLines();

@@ -13,9 +13,11 @@ const TABS: readonly (readonly [Tab, string])[] = [
 ];
 
 export function DiagramTabs({
+  repo,
   branch,
   classDiagram,
 }: {
+  repo: string;
   branch: string;
   classDiagram: ApiState<ClassDiagramResponse>;
 }) {
@@ -43,7 +45,7 @@ export function DiagramTabs({
         {tab === "class" ? (
           <ClassDiagramView state={classDiagram} />
         ) : (
-          <IacDiagramSection branch={branch} />
+          <IacDiagramSection repo={repo} branch={branch} />
         )}
       </div>
     </div>
