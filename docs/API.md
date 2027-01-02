@@ -224,6 +224,18 @@
     }
   ],
   "unavailable": [{ "language": "typescript", "metric": "complexity" }],
+  "freshness": [
+    {
+      "language": "python",
+      "metric": "coverage",
+      "state": "stale",
+      "report": "coverage.xml",
+      "basis": "modified",
+      "reportAt": "2027-01-02T08:00:00.000Z",
+      "sourceAt": "2027-01-02T10:00:00.000Z",
+      "behindSeconds": 7200
+    }
+  ],
   "notes": { "truncated": false }
 }
 ```
@@ -245,6 +257,20 @@
   として返す(ESLint は、調べたファイルを全部書くので、行がなければ `null`)。`duplication` は、行がなければ `null`。
 - `todo` の `head` と `base` は、読めない(1 MB を超える、文字でない)ときだけ `null`。追加したファイルの `base` は `0`。
 - 基準ブランチがないとき、`files` と `unavailable` は空。ブランチがないとき、`branch` と `base` は `null`。
+
+- `freshness` は、読めたレポートのうち、古いかもしれないものの一覧(下の「成果物の鮮度」)。なければ空。指標の数字は、古いかもしれなくても、そのまま返す。
+
+### 成果物の鮮度
+
+判断の決め方は [成果物の鮮度の判定.md](成果物の鮮度の判定.md)。推測であり、断定ではない。テストもツールも、動かさない(constitution I、VII)。
+
+- `freshness` の要素は、言語と指標の組ごとに 1 つ。`unavailable` にある組(レポートが読めない)は入らない。並びは、`unavailable` と同じ(言語、指標の順)。
+- `state`: `stale`(変えたコードの時刻が、レポートの時刻より、許す幅を超えて新しい)、`not-covered`(レポートに、変えたファイルが 1 つも入っていない)。両方に当たるときは `stale`。
+- `report`: 読んだレポートのパス(リポジトリの直下から)。`basis`: `modified`(作業中のフォルダーのファイルの更新時刻)、`committed`(コミットの時刻)。
+- `reportAt`: レポートの時刻(ISO 8601、UTC)。`sourceAt`: 変えたコードの、いちばん新しい時刻。`not-covered` で、取れないときは `null`。
+  `behindSeconds`: `sourceAt - reportAt`(秒。整数。負にならない)。`sourceAt` が `null` のときは `null`。
+- ポートがつながっていない(`FileTimePort`、`CommitTimePort`)、時刻が取れない、変えたコードが 0 件のときは、その組を `freshness` に入れない。
+- 基準の側は、見ない。
 
 ### 削除したファイルの TODO
 
@@ -385,7 +411,8 @@
     "unresolvedResources": 1,
     "dataSources": 0,
     "baseMissing": false,
-    "cdkOutMissing": []
+    "cdkOutMissing": [],
+    "cdkOutStale": []
   }
 }
 ```
@@ -428,6 +455,10 @@
   変更した Terraform のファイルを 300 より多く、読まなかった分は、`unreadableFiles` に入れる。
 - `notes.unresolvedResources`: `notes` が空でないリソースの数。`notes.dataSources`: データ(`data`)の数(箱にしない。Terraform だけ)。
 - `notes.baseMissing`: CDK で、基準から分かれたところに `cdk.out` がなく、差を比べていないとき `true`。このとき、すべてのリソースが `unchanged` で、`marks` は空。
+- `notes.cdkOutStale`: CDK で、先頭の `cdk.out` が、アプリのコードの変更より前に作られたようなフォルダーの一覧(古いかもしれない。推測)。
+  要素は `{ "dir": ".", "out": "cdk.out", "basis": "modified", "outAt": "…", "sourceAt": "…", "behindSeconds": 7200 }`
+  (`basis` と時刻の意味は、`GET /api/metrics` の `freshness` と同じ。
+  決め方は [成果物の鮮度の判定.md](成果物の鮮度の判定.md) の「`cdk.out`」)。5 まで。なければ空。図は、そのまま返す。
 - `notes.cdkOutMissing`: CDK で、先頭の `cdk.out` がなかったフォルダー(`cdk.json` のあるフォルダー。リポジトリの直下は `.`)。5 まで。なければ空。
   画面は、これから、`cdk synth` の案内を出す。サーバーは、動かさない。
 - 基準ブランチがないとき、`resources` と `edges` は空、`summary` と `notes` は 0 と `false`。ブランチがないとき、`branch` と `base` は `null`。
