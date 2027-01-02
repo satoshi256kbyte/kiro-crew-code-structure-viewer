@@ -22,9 +22,10 @@ export function startServer(env: Readonly<Record<string, string | undefined>>): 
     return { allowed, found: await resolveRepo(layout, target, allowed) };
   };
   const git = targetRepo === null ? null : createGitPort(targetRepo);
+  const workTree = targetRepo === null ? null : createWorkTreePort(targetRepo);
   const app = createApp({
     webRoot,
-    ...(targetRepo === null || git === null
+    ...(targetRepo === null || git === null || workTree === null
       ? {}
       : {
           git,
@@ -32,7 +33,9 @@ export function startServer(env: Readonly<Record<string, string | undefined>>): 
           classParser: createClassParser(),
           hclParser: createHclParser(),
           templateParser: createTemplateParser(),
-          workTree: createWorkTreePort(targetRepo),
+          workTree,
+          fileTimes: workTree,
+          commitTimes: git,
           repoName: basename(targetRepo),
           check: async () => {
             const { found } = await locate(targetRepo);

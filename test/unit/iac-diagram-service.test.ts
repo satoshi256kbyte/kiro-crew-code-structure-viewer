@@ -86,6 +86,7 @@ describe("構成図を読む", () => {
       dataSources: 0,
       baseMissing: false,
       cdkOutMissing: [],
+      cdkOutStale: [],
     });
   });
 

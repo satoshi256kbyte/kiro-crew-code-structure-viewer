@@ -284,8 +284,31 @@ describe("GET /api/metrics", () => {
         { language: "python", metric: "duplication" },
         { language: "python", metric: "lint" },
       ],
+      freshness: [],
       notes: { truncated: false },
     });
+  });
+  it("時刻の口がつながっていると、古いかもしれないレポートを、freshness で返す", async () => {
+    const stamped = createApp({
+      git: pyGit,
+      workTree: work,
+      fileTimes: {
+        workFileTimes: () =>
+          Promise.resolve(
+            new Map([
+              ["coverage.xml", Date.parse("2027-01-02T08:00:00Z")],
+              ["a.py", Date.parse("2027-01-02T10:00:00Z")],
+            ]),
+          ),
+      },
+      repoName: "sample",
+    });
+    const body = (await (await stamped.request("/api/metrics")).json()) as {
+      freshness: { state: string; report: string; behindSeconds: number }[];
+    };
+    expect(body.freshness).toEqual([
+      expect.objectContaining({ state: "stale", report: "coverage.xml", behindSeconds: 7200 }),
+    ]);
   });
   it("ref を受ける。一覧にないブランチは 400", async () => {
     expect(await (await app.request("/api/metrics?ref=main")).json()).toMatchObject({

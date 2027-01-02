@@ -2,6 +2,13 @@ import { isSensitivePath, type ChangeStatus } from "./change-tree";
 import { readChanges, selectBranch } from "./change-tree-service";
 import { mapLimit } from "./map-limit";
 import { MAX_REPORT_CHARS, SOURCES, languageOfPath, type ReportSource } from "./metric-catalog";
+import {
+  changedCode,
+  judgeFreshness,
+  toEntry,
+  type FreshnessBasis,
+  type FreshnessEntry,
+} from "./freshness";
 import { bindReport, parseReport, type ReportValues } from "./metric-reports";
 import {
   LANGUAGES,
@@ -10,7 +17,7 @@ import {
   type Language,
   type ReportMetricId,
 } from "./metrics";
-import type { GitPort, WorkTreePort } from "./ports";
+import type { FreshnessOptions, GitPort, WorkTreePort } from "./ports";
 import { readTodoCount } from "./todos";
 
 /** 返すファイルの数の上限。超えたら、先頭から残す。 */
@@ -41,6 +48,8 @@ export interface MetricsResponse {
   readonly base: string | null;
   readonly files: readonly FileMetrics[];
   readonly unavailable: readonly UnavailableMetric[];
+  /** 読めたレポートのうち、古いかもしれないもの(docs/成果物の鮮度の判定.md)。 */
+  readonly freshness: readonly FreshnessEntry[];
   readonly notes: { readonly truncated: boolean };
 }
 
@@ -64,6 +73,7 @@ export async function loadMetrics(
   git: GitPort,
   workTree: WorkTreePort,
   requestedRef: string | undefined,
+  freshness: FreshnessOptions = {},
 ): Promise<MetricsResult> {
   const selected = await selectBranch(git, requestedRef);
   if (!selected.ok) return selected;
@@ -71,7 +81,7 @@ export async function loadMetrics(
   if (branch === null || base === null) {
     return {
       ok: true,
-      value: { branch, base, files: [], unavailable: [], notes: EMPTY_NOTES },
+      value: { branch, base, files: [], unavailable: [], freshness: [], notes: EMPTY_NOTES },
     };
   }
 
@@ -113,16 +123,18 @@ export async function loadMetrics(
   const readBase = (path: string): Promise<string | null> =>
     readOnce(baseTexts, path, () => git.readBaseFile(base, branch, path));
 
-  /** 探すパスを順に読み、最初に読めたレポートの数字を返す。 */
+  /** 探すパスを順に読み、最初に読めたレポートの数字と、どこから読んだかを返す。 */
   const firstReadable = async (
     source: ReportSource,
     candidates: (path: string) => Promise<(string | null)[]>,
-  ): Promise<ReportValues | null> => {
+  ): Promise<{ values: ReportValues; path: string; fromWork: boolean } | null> => {
     for (const path of source.paths) {
-      for (const text of await candidates(path)) {
+      const texts = await candidates(path);
+      for (const [index, text] of texts.entries()) {
         if (text === null) continue;
         const values = parseReport(text, source.parsers);
-        if (values !== null) return values;
+        // 候補の先頭は、編集中のときだけ、作業中のフォルダー
+        if (values !== null) return { values, path, fromWork: editing && index === 0 };
       }
     }
     return null;
@@ -136,6 +148,7 @@ export async function loadMetrics(
     string,
     { head: Map<string, number> | null; base: Map<string, number> | null; zero: boolean }
   >();
+  const headFound = new Map<string, { path: string; fromWork: boolean }>();
   await Promise.all(
     SOURCES.filter((s) => present.includes(s.language)).map(async (source) => {
       const paths = kept.filter((f) => f.language === source.language).map((f) => f.path);
@@ -143,9 +156,15 @@ export async function loadMetrics(
         firstReadable(source, headCandidates),
         firstReadable(source, async (path) => [await readBase(path)]),
       ]);
+      if (head !== null) {
+        headFound.set(`${source.language}:${source.metric}`, {
+          path: head.path,
+          fromWork: head.fromWork,
+        });
+      }
       bound.set(`${source.language}:${source.metric}`, {
-        head: head === null ? null : bindReport(head, paths),
-        base: baseValues === null ? null : bindReport(baseValues, paths),
+        head: head === null ? null : bindReport(head.values, paths),
+        base: baseValues === null ? null : bindReport(baseValues.values, paths),
         zero: source.absentIsZero === true,
       });
     }),
@@ -156,6 +175,14 @@ export async function loadMetrics(
       (metric) => ({ language, metric }),
     ),
   );
+  const freshnessEntries = await judgeReports({
+    options: freshness,
+    branch,
+    files: kept,
+    present,
+    bound,
+    headFound,
+  });
   // TODO は、レポートでなく、基準と先頭の、コミット済みの文字から数える(追加したファイルの基準は、読まず 0)
   // 削除したファイルの先頭は、読まず 0
   const todos = await mapLimit(files, TODO_CONCURRENCY, async (file): Promise<MetricValue> => {
@@ -203,7 +230,99 @@ export async function loadMetrics(
         },
       })),
       unavailable,
+      freshness: freshnessEntries,
       notes: { truncated: targets.length > MAX_FILES },
     },
   };
+}
+
+interface JudgeContext {
+  readonly options: FreshnessOptions;
+  readonly branch: string;
+  readonly files: readonly { path: string; language: Language; status: ChangeStatus }[];
+  readonly present: readonly Language[];
+  readonly bound: ReadonlyMap<string, { head: Map<string, number> | null }>;
+  readonly headFound: ReadonlyMap<string, { path: string; fromWork: boolean }>;
+}
+
+/**
+ * 読めたレポートが、古いかもしれないかを決める(docs/成果物の鮮度の判定.md)。時刻は、作業中のフォルダーの更新時刻か、コミットの時刻。
+ * 更新時刻は、全部のパスを 1 回で読み、コミットの時刻は、レポートごと、コードの組ごとに 1 回で読む(ファイルごとに呼ばない)。
+ */
+async function judgeReports(ctx: JudgeContext): Promise<FreshnessEntry[]> {
+  const { options, branch, files, present, bound, headFound } = ctx;
+  const { fileTimes, commitTimes } = options;
+  const now = options.now ?? Date.now();
+  const jobs = present.flatMap((language) =>
+    REPORT_METRICS.flatMap((metric) => {
+      const key = `${language}:${metric}`;
+      const found = headFound.get(key);
+      const source = SOURCES.find((s) => s.language === language && s.metric === metric);
+      const code = changedCode(files, language, metric);
+      return found === undefined || source === undefined || code.length === 0
+        ? []
+        : [{ language, metric, key, found, code, listsAll: source.listsAllFiles === true }];
+    }),
+  );
+  if (jobs.length === 0) return [];
+
+  // 作業中のフォルダーから読んだレポートと、そのコードの更新時刻は、1 回でまとめて読む
+  const worked = jobs.filter((j) => j.found.fromWork);
+  const workTimes =
+    fileTimes === undefined || worked.length === 0
+      ? new Map<string, number>()
+      : await fileTimes.workFileTimes([
+          ...new Set(worked.flatMap((j) => [j.found.path, ...j.code])),
+        ]);
+  const commitCache = new Map<string, Promise<number | null>>();
+  const commitTime = (paths: readonly string[]): Promise<number | null> => {
+    const id = paths.join("\0");
+    let time = commitCache.get(id);
+    if (time === undefined) {
+      time =
+        commitTimes === undefined
+          ? Promise.resolve(null)
+          : commitTimes.lastCommitTime(branch, paths);
+      commitCache.set(id, time);
+    }
+    return time;
+  };
+
+  const entries = await Promise.all(
+    jobs.map(async (job): Promise<FreshnessEntry | null> => {
+      const basis: FreshnessBasis = job.found.fromWork ? "modified" : "committed";
+      let reportAt: number | null;
+      let sourceAt: number | null;
+      if (basis === "modified") {
+        if (fileTimes === undefined) return null;
+        reportAt = workTimes.get(job.found.path) ?? null;
+        const times = job.code.flatMap((p) => (workTimes.has(p) ? [workTimes.get(p) ?? 0] : []));
+        sourceAt = times.length === 0 ? null : Math.max(...times);
+      } else {
+        if (commitTimes === undefined) return null;
+        [reportAt, sourceAt] = await Promise.all([
+          commitTime([job.found.path]),
+          commitTime(job.code),
+        ]);
+      }
+      const head = bound.get(job.key)?.head;
+      const covered =
+        job.listsAll && head !== null && head !== undefined
+          ? job.code.some((p) => head.has(p))
+          : null;
+      const state = judgeFreshness({ basis, now, reportAt, sourceAt, covered });
+      return state === null || reportAt === null
+        ? null
+        : toEntry({
+            language: job.language,
+            metric: job.metric,
+            state,
+            report: job.found.path,
+            basis,
+            reportAt,
+            sourceAt,
+          });
+    }),
+  );
+  return entries.filter((e): e is FreshnessEntry => e !== null);
 }

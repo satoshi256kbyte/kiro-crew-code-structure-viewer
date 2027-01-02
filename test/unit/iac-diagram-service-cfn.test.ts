@@ -159,6 +159,7 @@ describe("CloudFormation を読む", () => {
       dataSources: 0,
       baseMissing: false,
       cdkOutMissing: [],
+      cdkOutStale: [],
     });
     // 名前で絞ったもの(package.json)と、印のないファイル(config.yaml)は、中身を読み取りにかけない
     expect(v.reads).not.toContain("branch:package.json");

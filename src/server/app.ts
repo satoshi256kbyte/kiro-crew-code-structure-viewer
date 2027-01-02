@@ -9,6 +9,8 @@ import { loadKeywords } from "../core/keywords-service";
 import { loadMetrics } from "../core/metrics-service";
 import type {
   ClassParserPort,
+  CommitTimePort,
+  FileTimePort,
   GitPort,
   HclParserPort,
   TreeListPort,
@@ -35,6 +37,10 @@ export interface AppOptions {
    * 構成図は、`listWorkFiles` があるときだけ、作業中のフォルダーの `cdk.out` を読む。
    */
   readonly workTree?: WorkTreePort & Partial<WorkListPort>;
+  /** 作業中のフォルダーのファイルの更新時刻を読む口。なければ、作業中のフォルダーのレポートの鮮度は、見ない。 */
+  readonly fileTimes?: FileTimePort;
+  /** コミットの時刻を読む口。なければ、コミットされたレポートと `cdk.out` の鮮度は、見ない。 */
+  readonly commitTimes?: CommitTimePort;
   /** 画面に出す、対象の名前。 */
   readonly repoName?: string;
   /** 画面のファイルの場所。なければ、画面は配らない。 */
@@ -128,6 +134,8 @@ export function createApp(options: AppOptions = {}): Hono {
         source: c.req.query("source"),
         templateParser: options.templateParser,
         workTree: options.workTree,
+        fileTimes: options.fileTimes,
+        commitTimes: options.commitTimes,
       });
       return result.ok ? c.json(result.value) : c.json({ error: result.error }, 400);
     } catch {
@@ -141,7 +149,10 @@ export function createApp(options: AppOptions = {}): Hono {
     const { git, workTree } = options;
     if (git === undefined || workTree === undefined) return c.json({ error: "no-target" }, 503);
     try {
-      const result = await loadMetrics(git, workTree, c.req.query("ref"));
+      const result = await loadMetrics(git, workTree, c.req.query("ref"), {
+        fileTimes: options.fileTimes,
+        commitTimes: options.commitTimes,
+      });
       return result.ok ? c.json(result.value) : c.json({ error: result.error }, 400);
     } catch {
       // git の出力や、レポートの中身は、ソースの中身を含みうるので、返さない(constitution II)
