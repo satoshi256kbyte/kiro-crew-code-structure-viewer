@@ -193,6 +193,9 @@ importers:
       '@hono/node-server':
         specifier: 2.2.0
         version: 2.2.0(hono@5.0.6)
+      '@tree-sitter-grammars/tree-sitter-hcl':
+        specifier: 1.2.0
+        version: 1.2.0
       hono:
         specifier: 5.0.6
         version: 5.0.6
@@ -1055,6 +1058,14 @@ packages:
     peerDependencies:
       '@stryker-mutator/core': 10.3.0
       vitest: '>=2.0.0'
+
+  '@tree-sitter-grammars/tree-sitter-hcl@1.2.0':
+    resolution: {integrity: sha512-2bVnOojkkdMLevp0G4v3ksbNoOQFc/Pt9GAdWX4i3aykVyI+CkktE1hsF/XAeUQFjwgGrVZnEyeCll5oD7Ibfg==}
+    peerDependencies:
+      tree-sitter: ^0.25.0
+    peerDependenciesMeta:
+      tree-sitter:
+        optional: true
 
   '@types/chai@5.2.3':
     resolution: {integrity: sha512-Mw558oeA9fFbv65/y4mHtXDs9bPnFMZAL/jxdPFUpOHHIXX91mcgEHbS5Lahr+pwZFR8A7GQleRWeI6cGFC2UA==}
@@ -3362,6 +3373,11 @@ snapshots:
       semver: 7.8.6
       tslib: 2.8.1
       vitest: 5.1.2(@types/node@26.6.12)(@vitest/coverage-v8@5.1.2)(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(yaml@2.9.1))
+
+  '@tree-sitter-grammars/tree-sitter-hcl@1.2.0':
+    dependencies:
+      node-addon-api: 8.9.2
+      node-gyp-build: 4.8.4
 
   '@types/chai@5.2.3':
     dependencies:

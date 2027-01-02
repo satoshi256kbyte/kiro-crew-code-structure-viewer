@@ -2,6 +2,7 @@
 allowBuilds:
   esbuild: true
   # 文法は、ビルド済みの wasm だけを使う。ネイティブのビルドは動かさない(plan.md の「解析の道具」)
+  "@tree-sitter-grammars/tree-sitter-hcl": false
   tree-sitter-javascript: false
   tree-sitter-python: false
   tree-sitter-typescript: false
