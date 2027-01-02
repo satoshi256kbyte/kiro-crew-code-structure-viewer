@@ -238,3 +238,15 @@ describe("createHandler の境目", () => {
     ).toMatchObject({ status: 401 });
   });
 });
+
+describe("クエリの名前", () => {
+  it("__proto__ という名前のクエリは、捨てる(property を書かない)", async () => {
+    const r = await signedFetch(
+      origin,
+      "GET",
+      `/api/change-tree?repo=${encodeURIComponent(fx.main)}&__proto__=x&ref=feature/docs`,
+    );
+    expect(r.status).toBe(200);
+    expect(r.json.branch).toBe("feature/docs");
+  });
+});

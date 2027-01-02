@@ -144,14 +144,15 @@ function query(value: unknown): Record<string, string> {
   if (!isObject(value)) throw new RpcError(INVALID_PARAMS, "invalid arguments");
   const entries = Object.entries(value);
   if (entries.length > MAX_QUERY_ENTRIES) throw new RpcError(INVALID_PARAMS, "invalid arguments");
-  const out: Record<string, string> = {};
+  const out: [string, string][] = [];
   for (const [key, entry] of entries) {
     if (typeof entry !== "string" || entry.length > MAX_QUERY_VALUE || hasControl(key)) {
       throw new RpcError(INVALID_PARAMS, "invalid arguments");
     }
-    out[key] = entry;
+    out.push([key, entry]);
   }
-  return out;
+  // 受けた名前で、property を書かない(__proto__ など)
+  return Object.fromEntries(out.filter(([key]) => key !== "__proto__"));
 }
 
 async function sabunMiruApi(

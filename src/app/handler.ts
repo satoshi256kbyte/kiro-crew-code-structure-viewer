@@ -74,8 +74,10 @@ export function createHandler(
     }
     if (!API_PATHS.includes(url.pathname)) return json(404, { error: "not-found" });
     if (!opened.ok) return json(503, { error: opened.error });
-    const query: Record<string, string> = {};
-    for (const [key, value] of url.searchParams) if (key !== "repo") query[key] = value;
+    // 受けた名前で、オブジェクトの property を書かない(__proto__ など)。名前と値の組から、作り直す
+    const query = Object.fromEntries(
+      [...url.searchParams].filter(([key]) => key !== "repo" && key !== "__proto__"),
+    );
     let body: unknown;
     if (req.method === "POST") {
       try {

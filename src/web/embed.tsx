@@ -60,7 +60,12 @@ function Embed() {
       hostWindow: window.parent,
       self: window,
       listen: (handler) => {
+        // ホスト(親の窓)の origin。わかるときは、それ以外の origin のメッセージを捨てる(source の確かめは、host-bridge が行う)
+        // Firefox は ancestorOrigins を持たない(そのときは、source の確かめだけ)
+        const origins = (window.location as { ancestorOrigins?: DOMStringList }).ancestorOrigins;
+        const hostOrigin = origins?.[0];
         window.addEventListener("message", (e) => {
+          if (hostOrigin !== undefined && e.origin !== hostOrigin) return;
           handler({ source: e.source, data: e.data as unknown });
         });
       },

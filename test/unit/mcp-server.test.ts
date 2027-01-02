@@ -356,6 +356,17 @@ describe("sabun_miru_api", () => {
     });
   });
 
+  it("__proto__ という名前のクエリは、捨てる", async () => {
+    const r = (await api({
+      repo: fx.main,
+      method: "GET",
+      path: "/api/change-tree",
+      query: JSON.parse('{"__proto__":"x","ref":"feature/docs"}') as Record<string, string>,
+    })) as any;
+    expect(r.status).toBe(200);
+    expect(r.body.branch).toBe("feature/docs");
+  });
+
   it("入力が正しくないときは、-32602", async () => {
     const bad: unknown[] = [
       {},
