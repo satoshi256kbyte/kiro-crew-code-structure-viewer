@@ -512,3 +512,158 @@ button.keyword-more {
   border: 1px solid #cf222e;
   border-radius: 6px;
 }
+
+/* 図のタブ(クラス図、構成図) */
+.diagram-tabs {
+  margin-top: 1rem;
+}
+.diagram-tabs .tabs {
+  display: flex;
+  gap: 0.25rem;
+  border-bottom: 1px solid #d0d7de;
+}
+.diagram-tabs .tabs button {
+  font: inherit;
+  cursor: pointer;
+  background: #f6f8fa;
+  border: 1px solid #d0d7de;
+  border-bottom: none;
+  border-radius: 4px 4px 0 0;
+  padding: 0.25rem 0.9rem;
+}
+.diagram-tabs .tabs button[aria-selected="true"] {
+  background: #ffffff;
+  font-weight: 600;
+  border-bottom: 2px solid #ffffff;
+  margin-bottom: -1px;
+}
+.diagram-tabs .class-diagram,
+.diagram-tabs .iac-diagram {
+  margin-top: 0;
+  border-top: none;
+}
+
+/* 構成図 */
+.iac-diagram h2 {
+  font-size: 1rem;
+}
+.iac-diagram .note {
+  color: #656d76;
+  margin: 0.25rem 0;
+}
+.iac-banner {
+  margin: 0.4rem 0;
+  padding: 0.4rem 0.75rem;
+  border: 1px solid #cf222e;
+  border-radius: 4px;
+  background: #ffebe9;
+  color: #82071e;
+  font-weight: 600;
+}
+.iac-only-risk {
+  display: inline-block;
+  margin: 0.25rem 0 0.5rem;
+}
+.iac-diagram .box {
+  cursor: pointer;
+  outline: none;
+}
+.iac-diagram .box.dim,
+.iac-diagram .edge.dim {
+  opacity: 0.25;
+}
+.iac-diagram .box.selected .frame {
+  stroke-width: 3.5;
+}
+.iac-diagram .box:focus-visible .frame {
+  stroke-width: 3.5;
+}
+.iac-diagram .box .stripe.added {
+  fill: #1a7f37;
+}
+.iac-diagram .box .stripe.modified {
+  fill: #9a6700;
+}
+.iac-diagram .box .stripe.deleted {
+  fill: #cf222e;
+}
+.iac-diagram .box .stripe.unchanged {
+  fill: #8c959f;
+}
+.iac-diagram .box[data-risk="widened"] .frame {
+  stroke: #cf222e;
+  fill: #ffebe9;
+}
+.iac-diagram .box .kind {
+  font-size: 11px;
+}
+.iac-diagram .box .memo {
+  font-size: 10px;
+  fill: #656d76;
+  text-anchor: middle;
+}
+.iac-mark {
+  cursor: help;
+  outline: none;
+}
+.iac-mark .iac-mark-frame {
+  fill: #ffffff;
+  stroke: #8c959f;
+}
+.iac-mark[data-tone="red"] .iac-mark-frame {
+  stroke: #cf222e;
+  fill: #ffebe9;
+}
+.iac-mark[data-tone="yellow"] .iac-mark-frame {
+  stroke: #9a6700;
+  fill: #fff8c5;
+}
+.iac-mark[data-tone="green"] .iac-mark-frame {
+  stroke: #1a7f37;
+  fill: #dafbe1;
+}
+.iac-mark text {
+  font-size: 12px;
+}
+.iac-mark:focus-visible .iac-mark-frame {
+  stroke-width: 2.5;
+}
+.iac-mark-tip {
+  pointer-events: none;
+}
+.iac-details {
+  margin-top: 0.75rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid #d0d7de;
+  border-radius: 4px;
+}
+.iac-details h3 {
+  margin: 0 0 0.25rem;
+  font-size: 0.95rem;
+}
+.iac-reason[data-tone="red"] {
+  color: #cf222e;
+}
+.iac-reason[data-tone="yellow"] {
+  color: #9a6700;
+}
+.iac-reason[data-tone="green"] {
+  color: #1a7f37;
+}
+.iac-changes {
+  border-collapse: collapse;
+  font-family: ui-monospace, monospace;
+  font-size: 0.85rem;
+}
+.iac-changes th,
+.iac-changes td {
+  border: 1px solid #d0d7de;
+  padding: 0.15rem 0.5rem;
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+.iac-changes .hidden-value {
+  color: #656d76;
+  font-family: system-ui, sans-serif;
+}
