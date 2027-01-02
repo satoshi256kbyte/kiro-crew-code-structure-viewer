@@ -104,6 +104,11 @@ jobs:
       # 機能のシナリオの E2E(名前はシナリオの id。docs/品質.md)。ビルドしたサーバーを起動して、ブラウザと MCP のクライアントから確かめる
       - name: サーバーと画面のビルド
         run: pnpm run build
+      - name: MCP サーバーの束と、App のフォルダーのビルド
+        run: |
+          set -eu
+          pnpm run build:mcp
+          pnpm run app:package
       - name: Playwright のブラウザのキャッシュ
         id: playwright-cache
         uses: actions/cache@v6
@@ -178,6 +183,55 @@ jobs:
       - name: 後片付け
         if: always()
         run: docker rm --force rsv-ci || true
+
+  # Kiro Crew の App のフォルダー(app:package)と、stdio の MCP サーバーの束を作り、実際に起動して確かめる。公開はしない
+  bundle:
+    name: bundle
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+      - name: App のフォルダーと、MCP サーバーの束を作る
+        run: |
+          set -eu
+          pnpm run app:package
+          pnpm run build:mcp
+      - name: 煙の確かめ(Node 20)
+        uses: actions/setup-node@v7
+        with:
+          node-version: 20
+      - name: Node 20 で、App のバックエンドと MCP サーバー
+        run: |
+          set -eu
+          node scripts/smoke-app.mjs dist-app/sabun-miru
+          node scripts/smoke-mcp.mjs dist/sabun-miru-mcp.mjs
+      - name: 煙の確かめ(Node 22)
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Node 22 で、App のバックエンドと MCP サーバー
+        run: |
+          set -eu
+          node scripts/smoke-app.mjs dist-app/sabun-miru
+          node scripts/smoke-mcp.mjs dist/sabun-miru-mcp.mjs
+      - name: 煙の確かめ(Node 26)
+        uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - name: Node 26 で、App のバックエンドと MCP サーバー
+        run: |
+          set -eu
+          node scripts/smoke-app.mjs dist-app/sabun-miru
+          node scripts/smoke-mcp.mjs dist/sabun-miru-mcp.mjs
+      - name: App のフォルダーを残す(公開はしない。手で入れるときに使える)
+        uses: actions/upload-artifact@v7
+        with:
+          name: sabun-miru-app
+          path: dist-app/sabun-miru
+          if-no-files-found: error
 
   secrets:
     name: secrets

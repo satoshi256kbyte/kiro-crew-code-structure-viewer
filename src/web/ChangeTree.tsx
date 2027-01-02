@@ -1,5 +1,6 @@
 // 変更ツリーの画面。文字は、Preact が文字として入れる(HTML として解釈させない。constitution II)。
 import { useEffect, useState } from "preact/hooks";
+import { useApiFetch, type ApiFetch } from "./api-fetch";
 import type { ChangeTreeResponse } from "../core/change-tree-service";
 import type { ChangeStatus, LineCounts, TreeNode } from "../core/change-tree";
 import type { DiffView } from "../core/file-diff";
@@ -17,6 +18,8 @@ import { MetricsPanel } from "./MetricsPanel";
 import { useKeywordPrefs } from "./use-keyword-prefs";
 import { useKeywords } from "./use-keywords";
 import { useApi } from "./use-api";
+import { WorktreePicker } from "./WorktreePicker";
+import { PROBLEM_TEXT } from "../core/problem-text";
 
 type State =
   | { kind: "loading" }
@@ -29,14 +32,15 @@ const STATUS_LABEL: Record<ChangeStatus, string> = {
   deleted: "削除",
 };
 const ERROR_MESSAGE: Record<string, string> = {
+  ...PROBLEM_TEXT,
   "no-target": "対象のリポジトリが指定されていません",
   "unknown-branch": "そのブランチは、手元にありません",
 };
 
-async function load(ref: string | null): Promise<State> {
+async function load(fetcher: ApiFetch, ref: string | null): Promise<State> {
   const query = ref === null ? "" : `?ref=${encodeURIComponent(ref)}`;
   try {
-    const res = await fetch(`/api/change-tree${query}`);
+    const res = await fetcher(`/api/change-tree${query}`);
     if (res.ok) return { kind: "ready", data: (await res.json()) as ChangeTreeResponse };
     const body = (await res.json()) as { error?: string };
     return { kind: "error", message: ERROR_MESSAGE[body.error ?? ""] ?? "読み込めませんでした" };
@@ -115,25 +119,37 @@ function Nodes({
   );
 }
 
-export function ChangeTreeView() {
-  const [ref, setRef] = useState<string | null>(new URLSearchParams(location.search).get("ref"));
+export function ChangeTreeView({
+  initialRef,
+  onSelectWorktree,
+}: {
+  /** 最初に見るブランチ。なければ、URL の `ref`。 */
+  initialRef?: string | null;
+  /** 作業ツリーを切り替える(Kiro Crew の枠の中だけ)。 */
+  onSelectWorktree?: (id: string) => void;
+} = {}) {
+  const [ref, setRef] = useState<string | null>(
+    initialRef === undefined ? new URLSearchParams(location.search).get("ref") : initialRef,
+  );
   const [state, setState] = useState<State>({ kind: "loading" });
   const [openPath, setOpenPath] = useState<string | null>(null);
+  const fetcher = useApiFetch();
   const [view, setView] = useState<DiffView>("diff");
 
   useEffect(() => {
     let current = true;
-    void load(ref).then((next) => {
+    void load(fetcher, ref).then((next) => {
       if (current) setState(next);
     });
     return () => {
       current = false;
     };
-  }, [ref]);
+  }, [ref, fetcher]);
 
   return (
     <main>
       <h1>Sabun-miru</h1>
+      <WorktreePicker {...(onSelectWorktree === undefined ? {} : { onSelect: onSelectWorktree })} />
       {state.kind === "loading" && <p>読み込み中</p>}
       {state.kind === "error" && <p role="alert">{state.message}</p>}
       {state.kind === "ready" && (

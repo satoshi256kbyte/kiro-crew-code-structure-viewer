@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { describe, expect, it } from "vitest";
 import { createClassParser } from "../../src/adapters/class-parser";
 
@@ -195,5 +197,33 @@ describe("TypeScript", () => {
       expect(c?.methods.map((x) => x.name)).toEqual(["f", "f", "f"]);
       expect(new Set(c?.methods.map((x) => x.digest)).size).toBe(3);
     });
+  });
+});
+
+describe("wasm を中身で渡す(1 ファイルにまとめた配布)", () => {
+  const load = (path: string): Uint8Array =>
+    new Uint8Array(readFileSync(createRequire(import.meta.url).resolve(path)));
+  const grammars = {
+    "tree-sitter-python/tree-sitter-python.wasm": load(
+      "tree-sitter-python/tree-sitter-python.wasm",
+    ),
+    "tree-sitter-typescript/tree-sitter-typescript.wasm": load(
+      "tree-sitter-typescript/tree-sitter-typescript.wasm",
+    ),
+  };
+  const embedded = createClassParser({
+    runtime: load("web-tree-sitter/web-tree-sitter.wasm"),
+    grammars,
+  });
+
+  it("ファイルの場所を探さずに、Python と TypeScript を読む", async () => {
+    const py = await embedded.parse("a.py", "class A(B):\n    def f(self):\n        pass\n");
+    expect(py?.[0]).toMatchObject({ name: "A", bases: ["B"] });
+    const ts = await embedded.parse("a.ts", "class C extends D { m(): void {} }");
+    expect(ts?.[0]).toMatchObject({ name: "C", bases: ["D"] });
+  });
+
+  it("渡していない文法の言語は、読めない(null ではなく、失敗)", async () => {
+    await expect(embedded.parse("a.tsx", "class C {}")).rejects.toThrow();
   });
 });

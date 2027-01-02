@@ -1,5 +1,6 @@
 // 開いたファイルの差分の画面。文字は、Preact が文字として入れる(HTML として解釈させない。constitution II)。
 import { useEffect, useState } from "preact/hooks";
+import { useApiFetch, type ApiFetch } from "./api-fetch";
 import type { DiffView } from "../core/file-diff";
 import type { FileDiffResponse } from "../core/file-diff-service";
 
@@ -18,10 +19,15 @@ const REASON_MESSAGE = {
   sensitive: "鍵や認証情報のファイルなので、中身は出しません",
 } as const;
 
-async function load(branch: string, path: string, view: DiffView): Promise<State> {
+async function load(
+  fetcher: ApiFetch,
+  branch: string,
+  path: string,
+  view: DiffView,
+): Promise<State> {
   const query = `?ref=${encodeURIComponent(branch)}&path=${encodeURIComponent(path)}&view=${view}`;
   try {
-    const res = await fetch(`/api/file-diff${query}`);
+    const res = await fetcher(`/api/file-diff${query}`);
     if (res.ok) return { kind: "ready", data: (await res.json()) as FileDiffResponse };
     const body = (await res.json()) as { error?: string };
     return { kind: "error", message: ERROR_MESSAGE[body.error ?? ""] ?? "読み込めませんでした" };
@@ -65,17 +71,18 @@ export function FileDiffView({
   onView: (view: DiffView) => void;
 }) {
   const [state, setState] = useState<State>({ kind: "loading" });
+  const fetcher = useApiFetch();
 
   useEffect(() => {
     let current = true;
     setState({ kind: "loading" });
-    void load(branch, path, view).then((next) => {
+    void load(fetcher, branch, path, view).then((next) => {
       if (current) setState(next);
     });
     return () => {
       current = false;
     };
-  }, [branch, path, view]);
+  }, [branch, path, view, fetcher]);
 
   const canSwitch = state.kind === "ready" && state.data.reason === null;
   return (

@@ -313,3 +313,66 @@ describe("GET /api/metrics", () => {
     expect(res.headers.get("cache-control")).toBe("no-store");
   });
 });
+
+describe("作業ツリーの一覧と、開けない理由", () => {
+  const listing = {
+    current: null,
+    repos: [{ name: "r", worktrees: [] }],
+    problem: null,
+  } as const;
+
+  it("/api/worktrees は、一覧を返す", async () => {
+    const res = await createApp({ worktrees: () => Promise.resolve(listing) }).request(
+      "/api/worktrees",
+    );
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    expect(await res.json()).toEqual(listing);
+  });
+
+  it("口がなければ 503 no-target", async () => {
+    const res = await createApp().request("/api/worktrees");
+    expect(res.status).toBe(503);
+    expect(await res.json()).toEqual({ error: "no-target" });
+  });
+
+  it("開けない理由があると、データの API は 503 で理由を返し、git を動かさない", async () => {
+    let touched = false;
+    const spy: GitPort = {
+      ...git,
+      listBranches: () => {
+        touched = true;
+        return Promise.resolve([]);
+      },
+    };
+    const app = createApp({ git: spy, check: () => Promise.resolve("pointer-not-visible") });
+    for (const path of [
+      "/api/change-tree",
+      "/api/file-diff?path=a",
+      "/api/class-diagram",
+      "/api/metrics",
+      "/api/keywords",
+    ]) {
+      const res = await app.request(path);
+      expect(res.status).toBe(503);
+      expect(res.headers.get("cache-control")).toBe("no-store");
+      expect(await res.json()).toEqual({ error: "pointer-not-visible" });
+    }
+    expect(touched).toBe(false);
+  });
+
+  it("開けない理由があるとき、/api/worktrees は 200 で、理由だけを返す", async () => {
+    const app = createApp({
+      check: () => Promise.resolve("pointer-invalid"),
+      worktrees: () => Promise.resolve(listing),
+    });
+    const res = await app.request("/api/worktrees");
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ current: null, repos: [], problem: "pointer-invalid" });
+  });
+
+  it("理由がないときは、これまでどおり", async () => {
+    const app = createApp({ git, check: () => Promise.resolve(null) });
+    expect((await app.request("/api/change-tree")).status).toBe(200);
+  });
+});

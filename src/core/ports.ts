@@ -69,3 +69,18 @@ export interface WorkTreePort {
    */
   readWorkFile(path: string): Promise<string | null>;
 }
+
+/**
+ * リポジトリの置き方(`.git` と、作業ツリーの記録)を、ファイルとして読む口。実装は src/adapters/repo-layout.ts。読むだけで、書かない。
+ * パスは、絶対パスだけを渡す。読む文字は、小さなもの(4 KB まで)だけ。
+ */
+export interface RepoLayoutPort {
+  /** シンボリックリンクをたどった先のパス。ないときは null。 */
+  realpath(path: string): Promise<string | null>;
+  /** フォルダーか、ファイルか。ほかの種類と、ないものは null。 */
+  kindOf(path: string): Promise<"dir" | "file" | null>;
+  /** 普通のファイルの文字(4 KB まで)。ない、大きすぎる、読めないときは null。 */
+  readSmall(path: string): Promise<string | null>;
+  /** フォルダーの直下の、フォルダーの名前(100 件まで。名前の順)。読めないときは空。 */
+  listDirs(path: string): Promise<string[]>;
+}

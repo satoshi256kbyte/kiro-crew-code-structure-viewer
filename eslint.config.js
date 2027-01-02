@@ -6,6 +6,7 @@ module.exports = tseslint.config(
   {
     ignores: [
       "dist/**",
+      "dist-app/**",
       "coverage/**",
       "reports/**",
       ".stryker-tmp/**",
@@ -28,6 +29,22 @@ module.exports = tseslint.config(
   {
     files: ["**/*.js", "**/*.mjs"],
     extends: [tseslint.configs.disableTypeChecked],
+  },
+  {
+    // ビルドと煙の確かめの、Node のスクリプト
+    files: ["scripts/**/*.mjs"],
+    languageOptions: {
+      globals: {
+        process: "readonly",
+        console: "readonly",
+        setTimeout: "readonly",
+        clearTimeout: "readonly",
+        URLSearchParams: "readonly",
+        fetch: "readonly",
+        URL: "readonly",
+        Buffer: "readonly",
+      },
+    },
   },
   {
     // この設定ファイルだけが CommonJS

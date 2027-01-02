@@ -8,7 +8,23 @@ Kiro Crew のための、たくさんの Git リポジトリの、ディレク�
 ([実行](https://github.com/satoshi256kbyte/kiro-crew-code-structure-viewer/actions/runs/53095499735) の `mock-…`)。
 開発する人向けの説明は、CONTRIBUTING.md にあります。
 
-## 起動
+## Kiro Crew で使う(App。Docker なし)
+
+Sabun-miru は、Kiro Crew の App として、手で入れます(公開していないので、App Store にはありません)。
+チャットの右パネルの **Sabun-miru** のタブで、そのチャットの作業フォルダー(git worktree のこともある)の、編集中のブランチと基準ブランチの差が見えます。
+
+```bash
+pnpm install --frozen-lockfile
+pnpm run app:package
+kirocrew app install "$PWD/dist-app/sabun-miru"
+# Settings → Security → Third-party apps で sabun-miru を信頼してから
+kirocrew app enable sabun-miru
+```
+
+更新(`kirocrew app update sabun-miru --source …`)、外し方、開いてよいフォルダーの決め方は、
+[docs/Kiro-Crewへの登録.md](docs/Kiro-Crewへの登録.md) にあります。
+
+## 起動(Docker。単体の画面)
 
 ```bash
 docker build -t kiro-crew-code-structure-viewer .
@@ -22,3 +38,13 @@ docker run -d --name kiro-crew-code-structure-viewer \
 
 - 対象のフォルダーは、読み取り専用(`:ro`)で渡します。
 - `-p 127.0.0.1:8080:8080` のように、ホストの 127.0.0.1 だけに公開します。画面にログインはないためです。
+- 作業ツリー(git worktree)を見るときは、作業ツリーと、元のリポジトリの両方を含むフォルダーを、**ホストと同じパス**で渡します。
+  作業ツリーの `.git` は、元のリポジトリの絶対パスを指すためです。渡していないときは、画面が、見えないことと直し方を出します。
+
+  ```bash
+  docker run -d --name kiro-crew-code-structure-viewer \
+    -p 127.0.0.1:8080:8080 \
+    -v /home/u/work:/home/u/work:ro \
+    -e TARGET_REPO=/home/u/work/my-worktree \
+    kiro-crew-code-structure-viewer
+  ```

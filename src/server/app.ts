@@ -7,6 +7,8 @@ import { LIMITS, validateSettings } from "../core/keyword-settings";
 import { loadKeywords } from "../core/keywords-service";
 import { loadMetrics } from "../core/metrics-service";
 import type { ClassParserPort, GitPort, WorkTreePort } from "../core/ports";
+import type { Problem } from "../core/repo-layout";
+import { problemWorktrees, type WorktreesResponse } from "../core/worktrees";
 
 export interface AppOptions {
   /** 対象のリポジトリを読む口。なければ、API は 503。 */
@@ -19,6 +21,10 @@ export interface AppOptions {
   readonly repoName?: string;
   /** 画面のファイルの場所。なければ、画面は配らない。 */
   readonly webRoot?: string;
+  /** 対象を開けない理由(作業ツリーの元のリポジトリが見えない、など)。なければ null。あれば、データの API は 503 を返す。 */
+  readonly check?: () => Promise<Problem | null>;
+  /** 作業ツリーの一覧。なければ、`/api/worktrees` は 503。 */
+  readonly worktrees?: () => Promise<WorktreesResponse>;
 }
 
 export function createApp(options: AppOptions = {}): Hono {
@@ -29,6 +35,24 @@ export function createApp(options: AppOptions = {}): Hono {
     c.header("X-Content-Type-Options", "nosniff");
   });
   app.get("/healthz", (c) => c.json({ status: "ok" }));
+
+  // 開けない理由があるときは、git を動かさずに、理由を返す(500 にしない)。`/api/worktrees` は、理由も含めて返すので、通す
+  app.use("/api/*", async (c, next) => {
+    if (c.req.path === "/api/worktrees" || options.check === undefined) return next();
+    const problem = await options.check();
+    if (problem === null) return next();
+    c.header("Cache-Control", "no-store");
+    return c.json({ error: problem }, 503);
+  });
+
+  app.get("/api/worktrees", async (c) => {
+    c.header("Cache-Control", "no-store");
+    const { check, worktrees } = options;
+    const problem = check === undefined ? null : await check();
+    if (problem !== null) return c.json(problemWorktrees(problem));
+    if (worktrees === undefined) return c.json({ error: "no-target" }, 503);
+    return c.json(await worktrees());
+  });
 
   app.get("/api/change-tree", async (c) => {
     c.header("Cache-Control", "no-store");
