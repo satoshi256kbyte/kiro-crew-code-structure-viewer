@@ -319,6 +319,112 @@
   追加したファイルの基準は `0`。鍵や認証情報のファイル、1 MB を超えるもの、文字でないもの(`NUL` を含む)は、数えない(`null`)。
 - 当たった文字の周りの文は、応答にも、ログにも出さない。出すのは、数だけ。
 
+## `GET /api/iac-diagram`
+
+選んだブランチの、変更した Terraform のファイル(`.tf`、`.tf.json`)にあるリソースと、その関係を返す。
+基準ブランチから分かれたところの中身と、選んだブランチの先頭の中身を、文字として読んで比べる。`terraform` も、ほかの道具も、動かさない(constitution I)。
+権限と通信経路の変化の決め方は、[IaCの判定.md](IaCの判定.md)。
+
+| クエリ | 意味 |
+| --- | --- |
+| `ref`(任意) | 見るブランチ。`/api/change-tree` と同じ決め方 |
+
+### 200(iac-diagram)
+
+```json
+{
+  "branch": "feature/iac",
+  "base": "main",
+  "resources": [
+    {
+      "id": "infra/aws_security_group.web",
+      "type": "aws_security_group",
+      "name": "web",
+      "kind": "resource",
+      "dir": "infra",
+      "path": "infra/main.tf",
+      "status": "modified",
+      "source": null,
+      "count": null,
+      "notes": ["dynamic"],
+      "changes": [
+        {
+          "name": "ingress[0].cidr_blocks",
+          "before": "[\"10.0.0.0/8\"]",
+          "after": "[\"0.0.0.0/0\"]",
+          "hidden": false
+        }
+      ],
+      "moreChanges": 0,
+      "marks": [
+        {
+          "category": "network",
+          "direction": "widened",
+          "tone": "red",
+          "reasons": ["全世界から、22 番のポート(tcp)へ入れる決めが増えた"]
+        }
+      ]
+    }
+  ],
+  "edges": [{ "from": "infra/aws_subnet.a", "to": "infra/aws_vpc.main" }],
+  "summary": { "permissionWidened": 0, "networkWidened": 1 },
+  "notes": {
+    "unreadableFiles": 0,
+    "secretFiles": 0,
+    "truncated": false,
+    "unresolvedResources": 1,
+    "dataSources": 0
+  }
+}
+```
+
+- `id` は、`<フォルダー>/<種類>.<名前>`(モジュールの呼び出しは `<フォルダー>/module.<名前>`)。フォルダーが、リポジトリの直下のときは、`<種類>.<名前>` だけ。
+  同じフォルダーの中では、一意。
+- `kind` は `resource`、`module`。`module` のとき、`type` は `module`、`source` に、書かれた `source` の文字(未解決のときは `null`)。
+- `status` は `added`、`modified`、`deleted`、`unchanged`。`deleted` は、基準から分かれたところの中身から読む。
+  変更のないフォルダー内のリソースで、変更したリソースと線でつながるものは `unchanged`(1 段だけ)。
+- 更新かどうかは、設定の値(空白、並び、コメントを除いた、決まった形)の違いで決める。
+- `path` は、リソースが書かれたファイル(削除は、基準の側のファイル)。
+- `count` は、`count` が数で書かれているときの数(1 を含む)。書かれていない、数でないときは `null`。
+- `notes` は、決められなかったことの印。`count`(数でない `count`)、`for-each`(展開していない)、`dynamic`(`dynamic` ブロックを展開していない)、`unresolved`(未解決の値を含む)。
+  なければ空。
+- `changes` は、`modified` は前後の差、`added` は `after` だけ、`deleted` は `before` だけを持つ(ほかは `null`)。50 まで。超えた数が `moreChanges`。
+  `unchanged` は空。値は、`[...]`、`{...}` は、決まった形の JSON 文字。未解決の値は、`(未解決) <式の文字>`(200 文字まで)。
+  `hidden` は、秘密らしい設定の名前(`password`、`secret`、`token`、`key`、`credential` などを含む)で、値を伏せたとき `true`。
+  伏せたときは `before` と `after` が `null` で、`name` だけで、違いがあることを示す。
+- `marks` は、権限(`permission`)と通信経路(`network`)の変化。`direction` は `widened`(広がった、開いた)、`narrowed`(狭まった、閉じた)。
+  `tone` は、`widened` なら `red`、`narrowed` は、危険が残れば `yellow`、なくなれば `green`。`reasons` は、変化を、平らな言葉で説明した文(5 まで)。
+  変化がなければ、空の配列。1 つのリソースに、`category` ごとに最大 1 つ。
+- `edges` は、設定が、別のリソースを指す関係。`from` が使う側。同じ組は 1 つ。自分自身への線と、図にないリソースへの線は、返さない。
+  `depends_on` の指す先も含む。変更のないフォルダーのリソースから、変更したリソースへの線は、たどらない。
+- `summary.permissionWidened`、`summary.networkWidened` は、`direction` が `widened` の `marks` を持つリソースの数。
+- `notes.unreadableFiles`: 読めなかったファイル(1 MB を超える、形が読み取れない)の数。`notes.secretFiles`: 秘密を含みうるファイル
+  (`.tfstate`、`.tfstate.backup`、`.tfvars`、`.tfvars.json`、`.auto.tfvars`)の、変更したものの数。読まない。鍵や認証情報のファイル(constitution II)は、読まず、数えない。
+- `notes.truncated`: リソースが 200 を超えて、省いたとき `true`。変更したリソースが先に残る。
+  変更した Terraform のファイルを 300 より多く、読まなかった分は、`unreadableFiles` に入れる。
+- `notes.unresolvedResources`: `notes` が空でないリソースの数。`notes.dataSources`: データ(`data`)の数(箱にしない)。
+- 基準ブランチがないとき、`resources` と `edges` は空、`summary` と `notes` は 0 と `false`。ブランチがないとき、`branch` と `base` は `null`。
+- 変更した Terraform のファイルがないとき、`resources` は空。
+
+### エラー(iac-diagram)
+
+| 状態 | 本文 | 条件 |
+| --- | --- | --- |
+| 400 | `{"error":"unknown-branch"}` | `ref` が一覧にない |
+| 503 | `{"error":"no-target"}` | `TARGET_REPO` がない |
+| 500 | `{"error":"git-failed"}` | git が失敗した。中身は書かない |
+
+### 読み方の決まり(iac-diagram)
+
+- 読むファイルは、変更にある Terraform のファイルと、その同じフォルダー(直下だけ)にある、変更のない Terraform のファイル。
+  フォルダーは 20 まで、1 フォルダーの変更のないファイルは 50 まで。すべて、git が返した、リポジトリの中のパス。読み方は、`git cat-file blob` と `git ls-tree`(読み取り)。
+- 1 ファイルの上限は 1 MB。100 ファイルの変更を、3 秒以内に返す(同時に読む数を絞る)。
+- 同じフォルダーの変数(`variable` の `default`)、ローカル値(`locals`)のうち、文字、数、真偽、それらの一覧と対応で書かれたものは、置き換えて読む。
+  それ以外(関数、条件、`for`、データ、別のフォルダーの値)は、未解決とする。`jsonencode(...)` は、中の値をそのまま読む。
+  `aws_iam_policy_document` のデータは、文が書かれていれば、権限の決めとして読む。
+- リソースの突き合わせは、`id` で行う。
+- 返す文字は、JSON の文字列。画面は、HTML として解釈しない(constitution II)。ソースの中身は、ログとエラーに書かない。
+
 ## `GET /api/keywords`
 
 選んだブランチの、変更したファイルにある「注意キーワード」(バグや劣化を招きやすい書き方の目印)を、数えて返す。
@@ -640,7 +746,7 @@ API の形(上の各節)は、変わらない。
 | `_meta.ui.visibility` | `["app"]`(モデルには見せない) |
 | 入力 `repo` | `structuredContent.repo` か、`/api/worktrees` の `id` |
 | 入力 `method` | `GET` か `POST` |
-| 入力 `path` | `/api/change-tree`、`/api/file-diff`、`/api/class-diagram`、`/api/metrics`、`/api/keywords`、`/api/worktrees` のどれか(ほかは、`status: 404`) |
+| 入力 `path` | `/api/change-tree`、`/api/file-diff`、`/api/class-diagram`、`/api/iac-diagram`、`/api/metrics`、`/api/keywords`、`/api/worktrees` のどれか(ほかは、`status: 404`) |
 | 入力 `query`(任意) | 文字から文字への対応。`ref`、`path`、`view` など、各 API のクエリ |
 | 入力 `body`(任意) | `POST /api/keywords` の本文(JSON の値) |
 
@@ -676,6 +782,10 @@ git には、パスを、`--literal-pathspecs` と `--` のあとで渡す(`*` �
 読むのは、`/api/change-tree` の変更にあるファイルのうち、対応する言語で、鍵や認証情報でないものを、基準から分かれたところと、
 選んだブランチの先頭から、`git cat-file blob` で読んだ文字だけ(作業中のフォルダーは読まない)。1 ファイルの上限は 1 MB で、
 読む数は 300 まで。当たった文字そのものは、返さず、ログにも書かない(constitution II)。分類とキーワードの表は、対象のコードに書き込まない、コードに置いた決まった一覧(データ)。
+
+IaC の構成図は、Terraform のファイルを、文字として読んで、形だけを調べる。`terraform` を含め、対象のコードと道具は動かさない(constitution I)。
+状態のファイル(`.tfstate`)と変数の値のファイル(`.tfvars`)は、秘密を含みうるので、読まない。秘密らしい設定の値は、返さない(constitution II)。
+将来の CloudFormation と AWS CDK は、同じ形(`resources`、`edges`、`marks`)で、この API に足す(`kind` と `type` で見分ける)。
 
 作業ツリーの一覧は、`git worktree list` を使わず、`.git/worktrees/<名前>/{gitdir,HEAD}` を読んで作る。
 `check:read-only` は、`worktree` を git の書き込み系として止めている。規則をゆるめず、ファイルの読み取りで足りるので、そうした。
