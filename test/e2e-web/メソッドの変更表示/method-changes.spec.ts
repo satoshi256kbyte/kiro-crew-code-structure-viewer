@@ -1,6 +1,7 @@
 // docs/機能-メソッドの変更表示.md のシナリオ。名前は、シナリオの id と同じにする。
 // 対象は、test/fixtures/change-tree.ts が作る小さなリポジトリ(feature/methods を選ぶ。基準は main)。
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { settled } from "../settled";
 
 const diagram = (page: Page): Locator => page.getByRole("region", { name: "クラス図" });
 const box = (page: Page, id: string): Locator => diagram(page).locator(`g.box[data-id="${id}"]`);
@@ -10,6 +11,7 @@ const openMethods = async (page: Page): Promise<void> => {
   await page.goto("/");
   await page.getByRole("combobox", { name: "ブランチ" }).selectOption("feature/methods");
   await expect(box(page, "lib/shapes.py#Shape")).toBeVisible();
+  await settled(page);
 };
 
 const GREEN = "rgb(26, 127, 55)";

@@ -70,7 +70,7 @@ test("注意キーワード/新しい分類に足す", async ({ page }) => {
   await open(page);
   await addKeyword(page, { name: "import os", text: "import os", newCategory: "移行対象" });
   await openOrder(page);
-  expect((await orderIds(page)).at(-1)).toBe("x:移行対象");
+  await expect.poll(async () => (await orderIds(page)).at(-1)).toBe("x:移行対象");
   await expect(orderList(page).locator("> li").last()).toContainText("移行対象");
   // 行の上限で省略される。最後の分類なので、展開すると見える
   await expect(badges(page, "lib/many.py")).toHaveCount(3);
@@ -81,8 +81,9 @@ test("注意キーワード/新しい分類に足す", async ({ page }) => {
   // 順を変えて、先頭にする
   for (let i = 0; i < 12; i += 1) {
     await orderList(page).getByRole("button", { name: "移行対象を上へ" }).click();
+    await expect.poll(async () => (await orderIds(page)).indexOf("x:移行対象")).toBe(11 - i);
   }
-  expect((await orderIds(page))[0]).toBe("x:移行対象");
+  await expect.poll(async () => (await orderIds(page))[0]).toBe("x:移行対象");
   await expect(badges(page, "lib/many.py").first()).toHaveText("import os 1 ▲1");
   await badge(page, "lib/many.py", "import os").hover();
   await expect(page.getByRole("tooltip")).toContainText("移行対象(危険度 1/13)");
@@ -211,7 +212,9 @@ test("注意キーワード/変えたものを覚える", async ({ page }) => {
   await page.reload();
   await expect(summary(page)).toBeVisible();
   await openOrder(page);
-  expect((await orderIds(page)).slice(3, 6)).toEqual(["sql", "crypto", "secret"]);
+  await expect
+    .poll(async () => (await orderIds(page)).slice(3, 6))
+    .toEqual(["sql", "crypto", "secret"]);
   await openEdit(page);
   await expect(item(page, "subprocess")).toContainText("外している");
   await expect(item(page, "subprocess.call")).toContainText("自分で足した");
@@ -252,12 +255,12 @@ test("注意キーワード/初期に戻す", async ({ page }) => {
   await expect(dialog).toHaveCount(0);
   await expect(badge(page, "lib/runner.py", "subprocess")).toHaveCount(0);
   await expect(badge(page, "lib/runner.py", "subprocess.call")).toHaveCount(1);
-  expect((await orderIds(page))[4]).toBe("crypto");
+  await expect.poll(async () => (await orderIds(page))[4]).toBe("crypto");
   // はい: 順と一覧の、両方が、初期に戻る
   await resetButton(page).click();
   await page.getByRole("button", { name: "はい、初期に戻す" }).click();
   await expect(page.getByRole("alertdialog")).toHaveCount(0);
-  expect((await orderIds(page))[0]).toBe("dynamic-exec");
+  await expect.poll(async () => (await orderIds(page))[0]).toBe("dynamic-exec");
   await expect(badges(page, "lib/runner.py")).toHaveText(["eval 1 ▲1", "subprocess 3 ▲1"]);
   await expect(item(page, "subprocess.call")).toHaveCount(0);
   await expect(resetButton(page)).toBeDisabled();

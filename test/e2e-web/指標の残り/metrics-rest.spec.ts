@@ -2,6 +2,7 @@
 // 対象は、test/fixtures/metrics-rest.ts が足す、feature/metrics-rest(基準は main)。中身の表は、そのファイルの先頭にある。
 // feature/metrics-rest-missing は、重複コードと ruff のレポートがない(案内)。
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { settled } from "../settled";
 
 const row = (page: Page, path: string): Locator => page.locator(`.row[data-path="${path}"]`);
 const badge = (page: Page, path: string, metric: string): Locator =>
@@ -16,6 +17,7 @@ const open = async (page: Page, ref = "feature/metrics-rest"): Promise<void> => 
   await page.goto(`/?ref=${encodeURIComponent(ref)}`);
   await expect(row(page, "lib/rest.py")).toBeVisible();
   await expect(panel(page)).toBeVisible();
+  await settled(page);
 };
 
 const GREEN = "rgb(26, 127, 55)";
