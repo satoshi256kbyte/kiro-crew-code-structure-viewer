@@ -4,6 +4,7 @@ import { basename } from "node:path";
 import { createClassParser, type ParserAssets } from "../adapters/class-parser";
 import { createGitPort } from "../adapters/git";
 import { createHclParser } from "../adapters/hcl-parser";
+import { createTemplateParser } from "../adapters/template-parser";
 import { createRepoLayoutPort } from "../adapters/repo-layout";
 import { createWorkTreePort } from "../adapters/work-tree";
 import { resolveBase } from "../core/change-tree";
@@ -25,6 +26,7 @@ function workspaceFactory(options: AppBackendOptions): () => Promise<Workspace> 
   const layout = createRepoLayoutPort();
   const classParser = createClassParser(options.parserAssets);
   const hclParser = createHclParser(options.parserAssets);
+  const templateParser = createTemplateParser();
   return async () => {
     const { allowedRoots } = await loadSettings(options.env);
     return createWorkspace({
@@ -36,6 +38,7 @@ function workspaceFactory(options: AppBackendOptions): () => Promise<Workspace> 
           tree: git,
           classParser,
           hclParser,
+          templateParser,
           workTree: createWorkTreePort(location.root),
           repoName: basename(location.root),
         });

@@ -47,6 +47,21 @@ describe("GET /api/iac-diagram", () => {
     expect(await res.json()).toEqual({ error: "unknown-branch" });
   });
 
+  it("source を受ける。応答に、source と sources がある。知らない形式は 400", async () => {
+    const body = (await (await app.request("/api/iac-diagram")).json()) as Record<string, unknown>;
+    expect(body).toMatchObject({ source: "terraform", sources: ["terraform"] });
+    const cdk = await app.request("/api/iac-diagram?source=cdk");
+    expect(cdk.status).toBe(200);
+    expect(await cdk.json()).toMatchObject({
+      source: "cdk",
+      sources: ["terraform"],
+      resources: [],
+    });
+    const bad = await app.request("/api/iac-diagram?source=pulumi");
+    expect(bad.status).toBe(400);
+    expect(await bad.json()).toEqual({ error: "unknown-source" });
+  });
+
   it("対象か、読み手か、一覧の口がないときは 503", async () => {
     for (const a of [
       createApp(),

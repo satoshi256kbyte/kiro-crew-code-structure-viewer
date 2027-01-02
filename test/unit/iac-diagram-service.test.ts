@@ -84,6 +84,8 @@ describe("構成図を読む", () => {
       truncated: false,
       unresolvedResources: 0,
       dataSources: 0,
+      baseMissing: false,
+      cdkOutMissing: [],
     });
   });
 

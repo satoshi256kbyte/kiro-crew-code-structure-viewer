@@ -3,6 +3,7 @@ import { basename } from "node:path";
 import { createClassParser, type ParserAssets } from "../adapters/class-parser";
 import { createGitPort } from "../adapters/git";
 import { createHclParser } from "../adapters/hcl-parser";
+import { createTemplateParser } from "../adapters/template-parser";
 import { createRepoLayoutPort } from "../adapters/repo-layout";
 import { createWorkTreePort } from "../adapters/work-tree";
 import { createApp } from "../server/app";
@@ -47,6 +48,7 @@ export function startMcp(options: McpOptions): McpRuntime {
   const layout = createRepoLayoutPort();
   const classParser = createClassParser(options.parserAssets);
   const hclParser = createHclParser(options.parserAssets);
+  const templateParser = createTemplateParser();
   let rootsSupported = false;
   let rpc: ReturnType<typeof createRpc> | null = null;
 
@@ -59,6 +61,7 @@ export function startMcp(options: McpOptions): McpRuntime {
         tree: git,
         classParser,
         hclParser,
+        templateParser,
         workTree: createWorkTreePort(location.root),
         repoName: basename(location.root),
       });
