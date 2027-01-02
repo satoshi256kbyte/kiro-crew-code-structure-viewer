@@ -1,5 +1,6 @@
 // 注意キーワードの E2E の、共通の部品。
 import { expect, type Locator, type Page } from "@playwright/test";
+import { settled } from "../settled";
 
 export const row = (page: Page, path: string): Locator => page.locator(`.row[data-path="${path}"]`);
 export const badge = (page: Page, path: string, keyword: string): Locator =>
@@ -30,12 +31,7 @@ export const open = async (
   await page.goto(`/?ref=${encodeURIComponent(ref)}`);
   await expect(row(page, path)).toBeVisible();
   await expect(summary(page)).toBeVisible();
-  // 指標の読み込みが終わるまで待つ。終わると、行にバッジが足され、配置が動く。
-  // 待たずにマウスを載せると、動いた先のバッジに、載せ直される(説明が別のバッジのものになる)
-  await expect(page.getByRole("region", { name: "指標", exact: true })).toBeVisible();
-  await expect(
-    page.getByRole("region", { name: "指標", exact: true }).getByText("読み込み中"),
-  ).toHaveCount(0);
+  await settled(page);
 };
 
 export const openOrder = async (page: Page): Promise<void> => {

@@ -2,6 +2,7 @@
 // 対象は、test/fixtures/change-tree.ts が作る小さなリポジトリ(feature/metrics を選ぶ。基準は main)。
 // 基準には、レポート(coverage.xml、coverage/lcov.info、radon.json)がある。TypeScript の複雑度のレポートは、どこにもない。
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { settled } from "../settled";
 
 const row = (page: Page, path: string): Locator => page.locator(`.row[data-path="${path}"]`);
 const badge = (page: Page, path: string, metric: string): Locator =>
@@ -18,6 +19,7 @@ const open = async (page: Page, ref = "feature/metrics"): Promise<void> => {
   await page.goto(`/?ref=${encodeURIComponent(ref)}`);
   await expect(row(page, "lib/calc.py")).toBeVisible();
   await expect(panel(page)).toBeVisible();
+  await settled(page);
 };
 
 const GREEN = "rgb(26, 127, 55)";

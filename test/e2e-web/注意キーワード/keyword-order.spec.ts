@@ -21,11 +21,19 @@ const down = (page: Page, label: string) =>
 test("注意キーワード/順を変える", async ({ page }) => {
   await open(page);
   await openOrder(page);
-  expect((await orderIds(page)).slice(0, 2)).toEqual(["dynamic-exec", "os-command"]);
+  await expect
+    .poll(async () => (await orderIds(page)).slice(0, 2))
+    .toEqual(["dynamic-exec", "os-command"]);
   await expect(orderList(page).locator("> li").first()).toContainText("1");
   // 暗号・乱数(6 番目)を、先頭まで動かす
-  for (let i = 0; i < 5; i += 1) await up(page, "暗号・乱数").click();
-  expect((await orderIds(page)).slice(0, 3)).toEqual(["crypto", "dynamic-exec", "os-command"]);
+  // 1 回ごとに、描き直しを待つ(待たずに次を押すと、古い並びのまま動かして、1 回分が消える)
+  for (let i = 0; i < 5; i += 1) {
+    await up(page, "暗号・乱数").click();
+    await expect.poll(async () => (await orderIds(page)).indexOf("crypto")).toBe(4 - i);
+  }
+  await expect
+    .poll(async () => (await orderIds(page)).slice(0, 3))
+    .toEqual(["crypto", "dynamic-exec", "os-command"]);
   // 行: 暗号・乱数が先頭。省略される 2 件は、元の順の後ろの 2 つ
   await expect(badges(page, "lib/many.py")).toHaveText(["md5 1 ▲1", "eval 1 ▲1", "os.system 1 ▲1"]);
   await expect(more(page, "lib/many.py")).toHaveText("ほか 2 件を省略");
@@ -64,14 +72,14 @@ test("注意キーワード/キーボードで順を変える", async ({ page })
   const target = down(page, "動的な実行");
   await target.focus();
   await page.keyboard.press("Enter");
-  expect((await orderIds(page)).slice(0, 2)).toEqual(["os-command", "dynamic-exec"]);
+  await expect
+    .poll(async () => (await orderIds(page)).slice(0, 2))
+    .toEqual(["os-command", "dynamic-exec"]);
   await expect(target).toBeFocused();
   await page.keyboard.press("Space");
-  expect((await orderIds(page)).slice(0, 3)).toEqual([
-    "os-command",
-    "deserialization",
-    "dynamic-exec",
-  ]);
+  await expect
+    .poll(async () => (await orderIds(page)).slice(0, 3))
+    .toEqual(["os-command", "deserialization", "dynamic-exec"]);
   await expect(target).toBeFocused();
   // 末尾まで動かして、押せなくなったら、フォーカスは、反対のボタンに移る
   const last = down(page, "例外処理");
@@ -79,7 +87,7 @@ test("注意キーワード/キーボードで順を変える", async ({ page })
   await page.keyboard.press("Enter");
   await expect(down(page, "例外処理")).toBeDisabled();
   await expect(up(page, "例外処理")).toBeFocused();
-  expect((await orderIds(page)).at(-1)).toBe("exception");
+  await expect.poll(async () => (await orderIds(page)).at(-1)).toBe("exception");
 });
 
 test("注意キーワード/新しい分類は最後に足す", async ({ page }) => {

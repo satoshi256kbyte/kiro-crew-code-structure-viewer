@@ -2,6 +2,7 @@
 // 対象は、test/fixtures/change-tree.ts が作る小さなリポジトリ(feature/coupling を選ぶ。基準は main)。
 // 基準の結合度: Grow 5、Shrink 4、Same 3、Gone 2、old.ts の Moved 1。選んだブランチ: Grow 7、Shrink 2、Same 3、new.ts の Moved 1、Brand 3。
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { settled } from "../settled";
 
 const diagram = (page: Page): Locator => page.getByRole("region", { name: "クラス図" });
 const box = (page: Page, id: string): Locator => diagram(page).locator(`g.box[data-id="${id}"]`);
@@ -10,6 +11,7 @@ const coupling = (page: Page, id: string): Locator => box(page, id).locator("g.c
 const open = async (page: Page): Promise<void> => {
   await page.goto("/?ref=feature/coupling");
   await expect(box(page, "src/cp/grow.ts#Grow")).toBeVisible();
+  await settled(page);
 };
 
 const GREEN = "rgb(26, 127, 55)";
