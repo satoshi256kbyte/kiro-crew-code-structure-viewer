@@ -1,8 +1,8 @@
 // ファイルの文字から、クラスを読み取る。tree-sitter(WebAssembly 版)で、文字の形だけを調べる。対象のコードは動かさない(constitution I)。
 // 言語を足すときは、LANGUAGES に定義を 1 つ足し、その言語の文法のパッケージ(wasm)を依存に足す。
 import { createHash } from "node:crypto";
-import { createRequire } from "node:module";
-import { Language, Parser, type Node } from "web-tree-sitter";
+import { type Node } from "web-tree-sitter";
+import { grammarLoader, type ParserAssets } from "./tree-sitter-loader";
 import type { ClassKind, ClassParserPort, ParsedClass, ParsedMethod } from "../core/ports";
 
 interface LanguageDefinition {
@@ -132,45 +132,13 @@ function parseClasses(def: LanguageDefinition, root: Node): ParsedClass[] {
   });
 }
 
-/** 解析の道具と文法の wasm の中身。1 つのファイルにまとめた配布(MCP サーバーの束)で、ファイルの場所を探さずに読むために渡す。 */
-export interface ParserAssets {
-  /** `web-tree-sitter/web-tree-sitter.wasm` の中身。 */
-  readonly runtime: Uint8Array;
-  /** 文法の wasm の中身。キーは、`tree-sitter-python/tree-sitter-python.wasm` のような、パッケージからのパス。 */
-  readonly grammars: Readonly<Record<string, Uint8Array>>;
-}
+export type { ParserAssets };
 
 export function createClassParser(assets?: ParserAssets): ClassParserPort {
-  const require = createRequire(import.meta.url);
   const byExtension = new Map(
     LANGUAGES.flatMap((d) => Object.keys(d.grammars).map((ext) => [ext, d] as const)),
   );
-  // 解析の道具と文法は、使うときに 1 度だけ読む
-  let ready: Promise<Parser> | null = null;
-  const init = (): Promise<Parser> => {
-    ready ??= Parser.init(
-      assets === undefined
-        ? { locateFile: () => require.resolve("web-tree-sitter/web-tree-sitter.wasm") }
-        : { wasmBinary: assets.runtime },
-    ).then(() => new Parser());
-    return ready;
-  };
-  const languages = new Map<string, Promise<Language>>();
-  const grammarSource = (wasm: string): string | Uint8Array => {
-    if (assets === undefined) return require.resolve(wasm);
-    const bytes = assets.grammars[wasm];
-    if (bytes === undefined) throw new Error("grammar missing");
-    return bytes;
-  };
-  const grammar = (wasm: string): Promise<Language> => {
-    let loaded = languages.get(wasm);
-    if (loaded === undefined) {
-      // 文法は、解析の道具の準備が済んでから読む
-      loaded = init().then(() => Language.load(grammarSource(wasm)));
-      languages.set(wasm, loaded);
-    }
-    return loaded;
-  };
+  const load = grammarLoader(assets);
 
   return {
     languageOf: (path) => byExtension.get(extensionOf(path))?.name ?? null,
@@ -179,8 +147,7 @@ export function createClassParser(assets?: ParserAssets): ClassParserPort {
       const def = byExtension.get(ext);
       const wasm = def?.grammars[ext];
       if (def === undefined || wasm === undefined) return null;
-      const language = await grammar(wasm);
-      const parser = await init();
+      const { parser, language } = await load(wasm);
       // 言語を決めてから、解析が終わるまで、待つところがない(同時に呼ばれても、混ざらない)
       parser.setLanguage(language);
       const tree = parser.parse(source);
