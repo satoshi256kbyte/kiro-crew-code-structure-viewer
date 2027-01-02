@@ -231,7 +231,8 @@
 - `files` は、変更したファイルのうち、対応する言語(Python は `.py`、TypeScript は `.ts`、`.tsx`、`.mts`、`.cts`)で、削除でないもの。
   例外として、削除したファイルのうち、基準の `todo` が 1 以上のものも含める(下の「削除したファイルの TODO」)。
   並びは、変更ツリーと同じ(パスの順)。300 を超えるときは、先頭から 300 を返し、`notes.truncated` が `true`。秘密のファイルは含めない。
-- `status` は `added`、`modified`、`deleted`(変更ツリーと同じ)。`language` は `python`、`typescript`。`metrics` のキーは指標の名前(`coverage`、`complexity`、`duplication`、`lint`、`todo`)。指標を足すときは、キーが増える。
+- `status` は `added`、`modified`、`deleted`(変更ツリーと同じ)。`language` は `python`、`typescript`。`metrics` のキーは指標の名前(`coverage`、
+  `complexity`、`duplication`、`lint`、`todo`)。指標を足すときは、キーが増える。
 - `head` は、選んだブランチの数字、`base` は、基準から分かれたところの数字。数字が取れないときは `null`。
   `coverage` は、実行された行の割合(%)で、小数第 1 位まで。`complexity` は、ファイルの中の関数のうち、最大の値(整数)。
   `duplication` は、ファイルのうち、ほかと重なっている行の割合(%)で、小数第 1 位まで。`lint` は、リントの指摘の数(整数)。
@@ -321,13 +322,20 @@
 
 ## `GET /api/iac-diagram`
 
-選んだブランチの、変更した Terraform のファイル(`.tf`、`.tf.json`)にあるリソースと、その関係を返す。
-基準ブランチから分かれたところの中身と、選んだブランチの先頭の中身を、文字として読んで比べる。`terraform` も、ほかの道具も、動かさない(constitution I)。
+選んだブランチの、変更した IaC のファイルにあるリソースと、その関係を返す。読むのは、3 つの形式。
+
+- Terraform: `.tf`、`.tf.json`
+- CloudFormation: テンプレート(`.json`、`.yaml`、`.yml`、`.template`)。名前ではなく、中身で見つける
+- AWS CDK: すでにできている `cdk.out` の `*.template.json`
+
+基準ブランチから分かれたところの中身と、選んだブランチの先頭の中身を、文字として読んで比べる。
+`terraform`、`cdk synth` を含め、ほかの道具も、対象のコードも、動かさない(constitution I)。
 権限と通信経路の変化の決め方は、[IaCの判定.md](IaCの判定.md)。
 
 | クエリ | 意味 |
 | --- | --- |
 | `ref`(任意) | 見るブランチ。`/api/change-tree` と同じ決め方 |
+| `source`(任意) | 見る形式。`terraform`、`cloudformation`、`cdk`。なければ、`sources` の最初のもの。`sources` が空なら、`null` |
 
 ### 200(iac-diagram)
 
@@ -335,6 +343,8 @@
 {
   "branch": "feature/iac",
   "base": "main",
+  "source": "terraform",
+  "sources": ["terraform", "cloudformation"],
   "resources": [
     {
       "id": "infra/aws_security_group.web",
@@ -373,20 +383,33 @@
     "secretFiles": 0,
     "truncated": false,
     "unresolvedResources": 1,
-    "dataSources": 0
+    "dataSources": 0,
+    "baseMissing": false,
+    "cdkOutMissing": []
   }
 }
 ```
 
-- `id` は、`<フォルダー>/<種類>.<名前>`(モジュールの呼び出しは `<フォルダー>/module.<名前>`)。フォルダーが、リポジトリの直下のときは、`<種類>.<名前>` だけ。
-  同じフォルダーの中では、一意。
+- `source` は、返した形式。`sources` は、この差にある形式(`terraform`、`cloudformation`、`cdk` の順)。
+  `terraform` は、変更した Terraform のファイルがあるとき。`cloudformation` は、変更したファイルに、テンプレートがあるとき。
+  `cdk` は、`cdk.json` のあるフォルダーか、コミットされた `cdk.out` があるとき。
+  `source` を指定して、その形式がなければ、`resources` は空(指定したものを、そのまま返す)。
+
+- `id` は、Terraform は `<フォルダー>/<種類>.<名前>`(モジュールの呼び出しは `<フォルダー>/module.<名前>`)。フォルダーが、リポジトリの直下のときは、`<種類>.<名前>` だけ。
+  同じフォルダーの中では、一意。CloudFormation と CDK は、`<ファイルのパス>:<論理 ID>`。
+- CloudFormation と CDK の `type` は、`AWS::S3::Bucket` の形。`name` は、CloudFormation は論理 ID。CDK は、
+  構成のパス(`ChatStack/ChatFunction`。`Metadata` の `aws:cdk:path` の、末尾の `/Resource` を除いたもの。ないときは、論理 ID)。
+  `dir` は、ファイルのあるフォルダー。
+- CloudFormation と CDK の入れ子のスタック(`AWS::CloudFormation::Stack`、`AWS::Serverless::Application`)は、`kind` が `module`。
+  `source` は、`TemplateURL`、`Location` の文字。
 - `kind` は `resource`、`module`。`module` のとき、`type` は `module`、`source` に、書かれた `source` の文字(未解決のときは `null`)。
 - `status` は `added`、`modified`、`deleted`、`unchanged`。`deleted` は、基準から分かれたところの中身から読む。
   変更したファイルの中の、変わっていないリソースも `unchanged`。変更のないファイルのリソースは、変更したリソースが指すものだけを `unchanged` で返す(1 段だけ)。
 - 更新かどうかは、設定の値(空白、並び、コメントを除いた、決まった形)の違いで決める。
 - `path` は、リソースが書かれたファイル(削除は、基準の側のファイル)。
 - `count` は、`count` が数で書かれているときの数(1 を含む)。書かれていない、数でないときは `null`。
-- `notes` は、決められなかったことの印。`count`(数でない `count`)、`for-each`(展開していない)、`dynamic`(`dynamic` ブロックを展開していない)、`unresolved`(未解決の値を含む)。
+- `notes` は、決められなかったことの印。`count`(数でない `count`)、`for-each`(展開していない。`Fn::ForEach` を含む)、`dynamic`(`dynamic` ブロックを展開していない)、
+  `unresolved`(未解決の値を含む)、`macro`(CloudFormation の `Transform` を使うテンプレート。展開したあとの姿とは違うことがある)。
   なければ空。
 - `changes` は、`modified` は前後の差、`added` は `after` だけ、`deleted` は `before` だけを持つ(ほかは `null`)。50 まで。超えた数が `moreChanges`。
   `unchanged` は空。値は、`[...]`、`{...}` は、決まった形の JSON 文字。未解決の値は、`(未解決) <式の文字>`(200 文字まで)。
@@ -399,10 +422,14 @@
   `depends_on` の指す先も含む。変更のないファイルから足したリソースから出る線は、返さない(1 段だけ)。
 - `summary.permissionWidened`、`summary.networkWidened` は、`direction` が `widened` の `marks` を持つリソースの数。
 - `notes.unreadableFiles`: 読めなかったファイル(1 MB を超える、形が読み取れない)の数。`notes.secretFiles`: 秘密を含みうるファイル
-  (`.tfstate`、`.tfstate.backup`、`.tfvars`、`.tfvars.json`、`.auto.tfvars`)の、変更したものの数。読まない。鍵や認証情報のファイル(constitution II)は、読まず、数えない。
+  (`.tfstate`、`.tfstate.backup`、`.tfvars`、`.tfvars.json`、`.auto.tfvars`)の、変更したものの数。読まない。鍵や認証情報のファイル(constitution II)は、
+  読まず、数えない。
 - `notes.truncated`: リソースが 200 を超えて、省いたとき `true`。変更したリソースが先に残る。
   変更した Terraform のファイルを 300 より多く、読まなかった分は、`unreadableFiles` に入れる。
-- `notes.unresolvedResources`: `notes` が空でないリソースの数。`notes.dataSources`: データ(`data`)の数(箱にしない)。
+- `notes.unresolvedResources`: `notes` が空でないリソースの数。`notes.dataSources`: データ(`data`)の数(箱にしない。Terraform だけ)。
+- `notes.baseMissing`: CDK で、基準から分かれたところに `cdk.out` がなく、差を比べていないとき `true`。このとき、すべてのリソースが `unchanged` で、`marks` は空。
+- `notes.cdkOutMissing`: CDK で、先頭の `cdk.out` がなかったフォルダー(`cdk.json` のあるフォルダー。リポジトリの直下は `.`)。5 まで。なければ空。
+  画面は、これから、`cdk synth` の案内を出す。サーバーは、動かさない。
 - 基準ブランチがないとき、`resources` と `edges` は空、`summary` と `notes` は 0 と `false`。ブランチがないとき、`branch` と `base` は `null`。
 - 変更した Terraform のファイルがないとき、`resources` は空。
 
@@ -411,10 +438,13 @@
 | 状態 | 本文 | 条件 |
 | --- | --- | --- |
 | 400 | `{"error":"unknown-branch"}` | `ref` が一覧にない |
+| 400 | `{"error":"unknown-source"}` | `source` が、3 つの値のどれでもない |
 | 503 | `{"error":"no-target"}` | `TARGET_REPO` がない |
 | 500 | `{"error":"git-failed"}` | git が失敗した。中身は書かない |
 
 ### 読み方の決まり(iac-diagram)
+
+#### Terraform
 
 - 読むファイルは、変更にある Terraform のファイルと、その同じフォルダー(直下だけ)にある、変更のない Terraform のファイル。
   フォルダーは 20 まで、1 フォルダーの変更のないファイルは 50 まで。すべて、git が返した、リポジトリの中のパス。読み方は、`git cat-file blob` と `git ls-tree`(読み取り)。
@@ -423,6 +453,25 @@
   それ以外(関数、条件、`for`、データ、別のフォルダーの値)は、未解決とする。`jsonencode(...)` は、中の値をそのまま読む。
   `aws_iam_policy_document` のデータは、文が書かれていれば、権限の決めとして読む。
 - リソースの突き合わせは、`id` で行う。
+
+#### CloudFormation
+
+- 読むのは、変更にある `.json`、`.yaml`、`.yml`、`.template` のうち、中身がテンプレートのもの(見つけ方は、[IaCの判定.md](IaCの判定.md))。
+  `node_modules`、`cdk.out`、ロックファイル、鍵や認証情報のファイルは、読まない。テンプレートは、ほかのファイルを、たどらない。
+- 読む数は 300 まで(超えた分は `notes.unreadableFiles`)、1 ファイルは 1 MB まで。同時に読む数は 8。
+  YAML は、上限つきで読む(エイリアスの数、節の数、入れ子の深さ。[IaCの判定.md](IaCの判定.md))。超えた、読み取れない、未知のタグがあるファイルは、`notes.unreadableFiles` に数える。
+- `notes.secretFiles` は、Terraform のときだけ数える(CloudFormation は 0)。
+
+#### AWS CDK
+
+- 読むのは、`cdk.json` のあるフォルダーの `cdk.out`(`cdk.json` の `output` があれば、それ)の直下の `*.template.json`。リポジトリの中の、git が返したパスだけ。
+- 先頭は、選んだブランチが、作業中のフォルダーでチェックアウトされているとき、作業中のフォルダーの `cdk.out` を先に読む。なければ、先頭のコミットの `cdk.out`。
+  基準は、基準から分かれたコミットの `cdk.out` だけ。作業中のフォルダーのファイルは、`GitPort` とは別の口(`WorkTreePort`)で読み、読み取りだけをする。
+  リポジトリの外を指すシンボリックリンク、普通でないファイル、大きなファイルは、読まない(constitution II)。
+- `cdk synth` は、動かさない。先頭の `cdk.out` がないフォルダーは、`notes.cdkOutMissing` に入れる。
+
+#### 共通
+
 - 返す文字は、JSON の文字列。画面は、HTML として解釈しない(constitution II)。ソースの中身は、ログとエラーに書かない。
 
 ## `GET /api/keywords`
@@ -785,7 +834,9 @@ git には、パスを、`--literal-pathspecs` と `--` のあとで渡す(`*` �
 
 IaC の構成図は、Terraform のファイルを、文字として読んで、形だけを調べる。`terraform` を含め、対象のコードと道具は動かさない(constitution I)。
 状態のファイル(`.tfstate`)と変数の値のファイル(`.tfvars`)は、秘密を含みうるので、読まない。秘密らしい設定の値は、返さない(constitution II)。
-将来の CloudFormation と AWS CDK は、同じ形(`resources`、`edges`、`marks`)で、この API に足す(`kind` と `type` で見分ける)。
+CloudFormation と AWS CDK は、同じ形(`resources`、`edges`、`marks`)で、この API に足した。形式は、`source` で選ぶ。
+`cdk synth` は、対象の任意のコードを動かすので、動かさない。すでにできている `cdk.out` を読む。動かすボタンは、constitution の改正と、
+人の判断が要る([IaCの判定.md](IaCの判定.md)の「開いた問い」)。
 
 作業ツリーの一覧は、`git worktree list` を使わず、`.git/worktrees/<名前>/{gitdir,HEAD}` を読んで作る。
 `check:read-only` は、`worktree` を git の書き込み系として止めている。規則をゆるめず、ファイルの読み取りで足りるので、そうした。
