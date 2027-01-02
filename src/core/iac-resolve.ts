@@ -214,7 +214,7 @@ function targetsOf(folder: string, config: Config, known: ReadonlySet<string>): 
   return [...out];
 }
 
-function hasUnresolved(v: IacValue): boolean {
+export function hasUnresolved(v: IacValue): boolean {
   if (v instanceof HclUnresolved) return true;
   if (v instanceof HclRef) return false;
   if (Array.isArray(v)) return v.some(hasUnresolved);

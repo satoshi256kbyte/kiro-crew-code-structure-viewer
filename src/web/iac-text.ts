@@ -65,6 +65,7 @@ export const NOTE_TEXT = {
   "for-each": "for_each は、展開していません",
   dynamic: "動的なブロックは、読んでいません",
   unresolved: "値が決められないものを含みます(未解決)",
+  macro: "変換(Transform)を使うので、展開したあとの姿とは違うことがあります",
 } as const;
 
 /** 箱の中の、短い断り。 */

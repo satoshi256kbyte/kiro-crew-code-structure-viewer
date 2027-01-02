@@ -208,6 +208,9 @@ importers:
       web-tree-sitter:
         specifier: 0.27.3
         version: 0.27.3
+      yaml:
+        specifier: 2.9.1
+        version: 2.9.1
     devDependencies:
       '@eslint/js':
         specifier: 10.0.1
@@ -4934,8 +4937,7 @@ snapshots:
 
   wrappy@1.0.2: {}
 
-  yaml@2.9.1:
-    optional: true
+  yaml@2.9.1: {}
 
   yocto-queue@0.1.0: {}
 

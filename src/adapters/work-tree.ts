@@ -1,13 +1,44 @@
 // 作業中のフォルダー(編集中のブランチの中身)のファイルを、読むだけ。書かない(constitution I)。
 // リポジトリの外のパスは読まない(constitution II)。
 import { constants } from "node:fs";
-import { open, realpath } from "node:fs/promises";
+import { open, readdir, realpath } from "node:fs/promises";
 import { isAbsolute, join, relative, sep } from "node:path";
 import { MAX_REPORT_CHARS } from "../core/metric-catalog";
-import type { WorkTreePort } from "../core/ports";
+import type { WorkListPort, WorkTreePort } from "../core/ports";
 
-export function createWorkTreePort(repo: string): WorkTreePort {
+/** `listWorkFiles` が返す名前の数の上限。 */
+const MAX_LISTED = 100;
+
+/** リポジトリの中の、決まった形の相対パスか(空、`..`、絶対パス、`NUL` は断る)。 */
+function isSafeRelative(path: string): boolean {
+  return !(path.includes("\0") || isAbsolute(path) || path.split("/").includes(".."));
+}
+
+/** シンボリックリンクをたどった先が、リポジトリの中か。 */
+function isInside(root: string, real: string): boolean {
+  const inside = relative(root, real);
+  return !(inside === ".." || inside.startsWith(`..${sep}`) || isAbsolute(inside));
+}
+
+export function createWorkTreePort(repo: string): WorkTreePort & WorkListPort {
   return {
+    async listWorkFiles(dir) {
+      if (dir === "" || !isSafeRelative(dir)) return [];
+      try {
+        const root = await realpath(repo);
+        const real = await realpath(join(root, dir));
+        if (!isInside(root, real) || real === root) return [];
+        const entries = await readdir(real, { withFileTypes: true });
+        return entries
+          .filter((e) => e.isFile())
+          .map((e) => e.name)
+          .sort()
+          .slice(0, MAX_LISTED);
+      } catch {
+        // 理由の文に、パスが入りうるので、捨てる(constitution II)
+        return [];
+      }
+    },
     async readWorkFile(path) {
       if (
         path === "" ||
