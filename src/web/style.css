@@ -667,3 +667,21 @@ button.keyword-more {
   color: #656d76;
   font-family: system-ui, sans-serif;
 }
+
+.iac-sources {
+  display: flex;
+  gap: 1rem;
+  margin: 0.5rem 0;
+}
+
+.iac-cdk-guide {
+  border: 1px solid var(--border, #d0d7de);
+  border-radius: 4px;
+  padding: 0.5rem 0.75rem;
+  margin: 0.5rem 0;
+}
+
+.iac-command {
+  user-select: all;
+  font-family: ui-monospace, monospace;
+}

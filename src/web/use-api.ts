@@ -20,18 +20,18 @@ async function load<T>(fetcher: ApiFetch, url: string): Promise<ApiState<T>> {
   }
 }
 
-export function useApi<T>(path: string, branch: string): ApiState<T> {
+export function useApi<T>(path: string, branch: string, extra = ""): ApiState<T> {
   const [state, setState] = useState<ApiState<T>>({ kind: "loading" });
   const fetcher = useApiFetch();
   useEffect(() => {
     let current = true;
     setState({ kind: "loading" });
-    void load<T>(fetcher, `${path}?ref=${encodeURIComponent(branch)}`).then((next) => {
+    void load<T>(fetcher, `${path}?ref=${encodeURIComponent(branch)}${extra}`).then((next) => {
       if (current) setState(next);
     });
     return () => {
       current = false;
     };
-  }, [path, branch, fetcher]);
+  }, [path, branch, extra, fetcher]);
   return state;
 }

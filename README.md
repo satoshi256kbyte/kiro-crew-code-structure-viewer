@@ -28,10 +28,11 @@ kirocrew app enable sabun-miru
 
 赤くなっていなくても、安全とは限りません。
 
-構成図は、`.tf` のファイルの文字を読んで作ります。Terraform は動かしません。そのため、次のものは、全部は読み切れません。
+構成図は、`.tf`、CloudFormation のテンプレート、CDK が作った `cdk.out` のファイルの文字を読んで作ります。
+Terraform も `cdk synth` も動かしません(`cdk.out` がないときは、自分で `cdk synth` を実行してください)。そのため、次のものは、全部は読み切れません。
 
-- 変数、`for_each`、`count`
-- モジュールの中身
+- 変数、`for_each`、`count`、CloudFormation の `Parameters` の実際の値、`Conditions`、`Transform`
+- モジュール、入れ子のスタックの中身
 - IAM の `Condition` と `Deny`
 
 読み切れないものがあるときは、画面に、その旨が出ます。マージの前の確認には、Terraform の `plan` と、セキュリティの検査も使ってください。
