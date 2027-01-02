@@ -439,6 +439,221 @@
 - 言語を足すときは、言語ごとの当たる書き方を、同じキーワードの名前の下に足す。API の形は、変わらない。
 - 1 行の中の 200 文字までしか見ない書き方がある(`SELECT … FROM`、`UPDATE … SET`)。長すぎる 1 行は、当たらないことがある。
 
+## `GET /api/worktrees`
+
+対象のリポジトリの、作業ツリー(worktree)の一覧。ブランチの選択とは別に、「どのフォルダーで、どのブランチを編集しているか」を出すための API。
+git の読み取りのサブコマンドは使わず、`.git` と、元のリポジトリの `.git` の中(`HEAD`、`worktrees/<名前>/`)を、ファイルとして読むだけ。
+
+クエリは、ない。
+
+### 200(worktrees)
+
+```json
+{
+  "current": {
+    "id": "/home/u/work/rsv-feat9",
+    "repo": "rsv",
+    "name": "rsv-feat9",
+    "kind": "linked",
+    "ref": "feat/009-kiro-crew-embed",
+    "detached": null
+  },
+  "repos": [
+    {
+      "name": "rsv",
+      "worktrees": [
+        { "id": "/home/u/work/rsv", "name": "rsv", "main": true, "ref": "main", "detached": null, "selectable":
+        true },
+        { "id": "/home/u/work/rsv-feat9", "name": "rsv-feat9", "main": false, "ref": "feat/009-kiro-crew-embed",
+        "detached": null, "selectable": true },
+        { "id": "/home/u/work/rsv-old", "name": "rsv-old", "main": false, "ref": null, "detached": "a1b2c3d",
+        "selectable": false }
+      ]
+    }
+  ],
+  "problem": null
+}
+```
+
+| フィールド | 意味 |
+| --- | --- |
+| `current` | 開いているフォルダー。`kind` は、ふつうのリポジトリなら `plain`、作業ツリーなら `linked`。問題があるとき(`problem`)は `null` |
+| `current.ref` | そのフォルダーの `HEAD` が指すブランチ。特定のコミットを指す(detached)ときは `null` |
+| `current.detached` | detached のときの、短いコミットの名前(7 文字)。そうでないとき `null` |
+| `repos` | 元のリポジトリごとのグループ。グループの中は、元のリポジトリのフォルダーが先、残りは名前の順 |
+| `repos[].name` | 元のリポジトリのフォルダーの名前(元のフォルダーがない bare のときは、`.git` の親の名前) |
+| `repos[].worktrees[].id` | フォルダーの絶対パス。画面が、次に開くフォルダーとして渡す |
+| `repos[].worktrees[].selectable` | サーバーが開けるか。許す範囲の外のフォルダー、消えたフォルダーは `false`(名前とブランチは出す) |
+| `problem` | 開けない理由。下の表。なければ `null` |
+
+`problem` の値:
+
+| 値 | 意味 |
+| --- | --- |
+| `pointer-not-visible` | `.git` ファイルが指す、元のリポジトリの `.git` が見えない(コンテナに、元のリポジトリを渡していない、など) |
+| `pointer-invalid` | `.git` ファイルの指す先が、この作業ツリーを指し返していない、または作業ツリーの形ではない |
+| `not-a-repo` | git のリポジトリではない |
+| `not-allowed` | 許す範囲([設定.md](設定.md))の外 |
+| `not-found` | フォルダーがない |
+
+`problem` があるとき、ほかの `/api/*`(変更ツリー、差分、クラス図、指標、注意キーワード)は、`503` を、`{"error":"<problem の値>"}` で返す。
+画面は、値ごとに、直し方の文を出す(500 にしない)。
+
+### 作業ツリーの決まり
+
+1. 開くフォルダーは、作業ツリーでもよい。`.git` がファイルのとき、`gitdir: <絶対パス>` の先を、元のリポジトリの `.git/worktrees/<名前>` として読む。
+   編集中のブランチは、そのフォルダーの `HEAD`。detached のときは、短いコミットの名前を出し、その旨を画面に書く。
+2. 読んでよいパスは、開くフォルダーと、その `.git` の指す、元のリポジトリの `.git` だけ。
+   `.git` ファイルの指す先は、元のリポジトリの `.git/worktrees/<名前>/gitdir` が、このフォルダーの `.git` を指し返すときだけ認める
+   (git 自身が作る、双方向の印)。指し返さない `.git`(別のリポジトリを指すように書かれたもの)は、`pointer-invalid` で断る。
+3. 指標のレポート(`coverage.xml` など)は、選んだブランチが、チェックアウトされているフォルダーの作業中のファイルから読む。
+   開いたフォルダーの `HEAD` が選んだブランチなら、開いたフォルダー。別の作業ツリーでチェックアウトされていれば、その作業ツリー
+   (`.git/worktrees/*/HEAD` で探す。許す範囲の中にあるときだけ)。どこにもなければ、コミットされたレポートだけを読む。
+4. 元のリポジトリのフォルダー(メインの作業ツリー)も、ブランチがチェックアウトされていれば、同じ決まりで選ばれる。
+5. 作業ツリーの一覧(`repos`)は、`.git` と、元のリポジトリの `.git/worktrees/*` から作る。`git worktree` は使わない(`check:read-only` を変えない)。
+
+## Kiro Crew の App(`sabun-miru`)
+
+Kiro Crew に組み込む、主な形。`pnpm run app:package` が、`dist-app/sabun-miru` に、次のフォルダーを作る。
+利用者は、`kirocrew app install <そのフォルダーの絶対パス>` で入れる(手順は [Kiro-Crewへの登録.md](Kiro-Crewへの登録.md))。
+
+| ファイル | 中身 |
+| --- | --- |
+| `app.json` | App の定め(下の表) |
+| `ui/index.mjs` | 画面(右パネルのタブと、App のページで同じ)。ダッシュボードの React で描かれる部品 1 つ。中身は Shadow DOM の中の Preact |
+| `backend/sabun-miru-app.mjs` | バックエンド。画面以外のすべて(解析の wasm も)を含む 1 ファイル。実行時の依存はない |
+| `README.md` | このフォルダーの説明 |
+
+`package.json` と `node_modules` は置かない。App Kit は、バックエンドの起動の前に、`package.json` があり `node_modules` がないフォルダーで
+`npm install --production` を動かす(manifest-reference.md「backend」)。置かなければ、利用者のマシンで、何も入れない。
+
+### `app.json`
+
+| 項目 | 値 |
+| --- | --- |
+| `name` | `sabun-miru` |
+| `ui.entry`、`ui.pages` | `index.mjs`、`/apps/sabun-miru`(ページ。チャットに結びつかない) |
+| `contributes.panelTabs` | 1 つ(`id: sabun-miru`、`entry: index.mjs`)。チャットの右パネルのタブ |
+| `backend` | `entryPoint: backend/sabun-miru-app.mjs`、`type: node`、`port: auto`、`healthCheck: /health` |
+| `permissions.api` | `["/api/chat/slots"]` だけ(チャットの作業フォルダーを読むため。下の「開く対象」) |
+| `minKiroCrewVersion` | `0.18.0` |
+
+### バックエンドの API
+
+ダッシュボードの画面は、ゲートウェイの逆プロキシ `/apps/sabun-miru/api/<道>` に、ふつうの `fetch` で送る(ダッシュボードのログインで認証される)。
+ゲートウェイは、バックエンドに `/api/<道>` として、署名(`X-KiroCrew-Proxy-V2` と `X-KiroCrew-Proxy-Nonce`)を付けて渡す。
+バックエンドは、`KIROCREW_PROXY_SECRET` で署名を確かめ、合わない要求と、同じ nonce の 2 度目を、`401` で断る(App Kit api-reference.md「Reverse
+Proxy Authentication」)。
+
+| 方法と道 | 署名 | 中身 |
+| --- | --- | --- |
+| `GET /health` | 要らない | `{"status":"ok"}`。中身は返さない |
+| `GET /api/resolve?repo=<絶対パス>` | 要る | 開く対象。`{"repo","name","folder","kind","ref","detached","base"}`。開けないときは `{"error":"<problem の値>","message":"<直し方つきの文>"}`(状態は 200) |
+| `GET /api/repos` | 要る | 許す範囲の中のリポジトリ。`{"repos":[<WorktreeGroup>...]}`(形は `/api/worktrees` の `repos` と同じ) |
+| `GET /api/change-tree` など | 要る | 上の各節の API。クエリに `repo=<絶対パス>` を足す。ほかのクエリと応答は、変わらない |
+
+- `repo` は、要求ごとに、許す範囲([設定.md](設定.md)「App の設定」)と、作業ツリーの決まりで確かめ直す。確かめに通らないときは `503` と `{"error":"<problem の値>"}`。
+- `repo` がないときは `400 {"error":"no-repo"}`、知らない道は `404`、GET と POST のほかは `405`、64 KB を超える本文は `413`。
+- 応答は、いつも `application/json`、`Cache-Control: no-store`、`X-Content-Type-Options: nosniff`。
+- `base` は、`origin/HEAD`、`main`、`master` の順に、手元にあるもの(変更ツリーの基準と同じ)。
+- 選んだブランチ(`ref`)が、別の作業ツリーで開かれているときは、その作業ツリーで答える(「作業ツリーの決まり」3)。
+- 待ち受けは、`127.0.0.1` の、ゲートウェイが渡す `PORT` だけ。
+
+### 開く対象(画面)
+
+画面は、次の順に、開くフォルダーを決める。
+
+1. 利用者がタブで選んだフォルダー(フォルダーの欄、作業ツリーの一覧、リポジトリの一覧)。チャットごとに、ブラウザの `localStorage`
+   (`rsv.app-target:<セッションの鍵>`)に覚える。「このチャットの作業フォルダーに戻す」で、消す。
+2. そのチャット(セッション)の作業フォルダー。右パネルのタブは、`useAppInfo().session.sessionKey` でチャットを知る
+   (App Kit getting-started.md「useAppInfo().session」。渡されるのは鍵だけで、フォルダーは含まない)。
+   画面は、チャットの一覧 `GET /api/chat/slots`(配列)を、`useAppApi()` で読み、その鍵の行の `project` を、作業フォルダーとする
+   (`permissions.api` の `/api/chat/slots` が要る)。1 つのチャットの記録 `GET /api/chat/slots/<鍵>` には、`project` がない
+   (Kiro Crew 0.18.0 の `dashboard/slot_projection.py` と `chat_api/slot_detail.py` で確かめた。一覧の行の項目は、App Kit
+   の文書に列挙されていない)。
+3. どちらもないとき(読めない、App のページから開いた): フォルダーの欄と、リポジトリの一覧を出し、選ばせる。
+
+画面は、どこから決めたか(「選んだフォルダー」「このチャットの作業フォルダー」)と、何と何を比べているか
+(例: `作業ツリー wt-x の feat/x ↔ 基準 main`)を、いつも出す。
+
+## MCP サーバー(`sabun-miru-mcp`。副の形)
+
+Kiro Crew の App とは別の、副の形。Kiro Crew などの MCP クライアントが、標準入出力(stdio)で起動する(`pnpm run build:mcp` の
+`dist/sabun-miru-mcp.mjs`)。App を入れたときは、要らない。画面(Sabun-miru)を、MCP Apps(SEP-1865、`ui` 拡張、2026-01-26)の
+`ui://` のリソースとして返す。HTTP の待ち受けは、持たない。既存の `/api/*` は、サーバーの中で、そのまま呼ぶ(Hono の `fetch`)。
+API の形(上の各節)は、変わらない。
+
+- プロトコル: JSON-RPC 2.0 を、1 行 1 メッセージで。`initialize`、`ping`、`tools/list`、`tools/call`、`resources/list`、
+  `resources/read`。
+  `initialize` は、クライアントの `protocolVersion` が、`2024-11-05`、`2025-03-26`、`2025-06-18`、`2025-11-25` のどれかなら、それを返し、
+  そうでなければ `2025-06-18` を返す。`capabilities` は `tools` と `resources`。
+  `ui` 拡張を持つクライアントにも、持たないクライアントにも、同じに応える(持たなければ、文字だけが使われる)。
+- 実装は、MCP の SDK を使わない(理由は [技術スタック.md](技術スタック.md))。
+
+### リソース `ui://sabun-miru/app`
+
+| 項目 | 値 |
+| --- | --- |
+| `mimeType` | `text/html;profile=mcp-app` |
+| 中身(`text`) | 画面の HTML 1 枚(スクリプトと CSS を埋め込む。外部の読み込みはない) |
+| `_meta.ui.csp` | すべて空(外部への通信、外部の読み込み、入れ子の iframe を、許さない) |
+| `_meta.ui.prefersBorder` | `true` |
+
+`resources/read` は、この URI だけを受ける。ほかは `-32002`(リソースがない)。
+
+### ツール `open_sabun_miru`
+
+| 項目 | 値 |
+| --- | --- |
+| `_meta.ui.resourceUri` | `ui://sabun-miru/app` |
+| `_meta.ui.visibility` | `["model","app"]` |
+| 入力 `repoPath`(任意) | 開くフォルダーの絶対パス。作業ツリーでもよい。省略すると、クライアントが伝えた作業フォルダー(MCP の `roots/list` の先頭)、なければ `SABUN_MIRU_DEFAULT_REPO`、なければ、このサーバーを起動したフォルダー |
+| 入力 `ref`(任意) | 最初に見るブランチ。省略すると、そのフォルダーの `HEAD` のブランチ |
+| 読み取り専用 | `readOnlyHint: true` |
+
+`repoPath` の中のフォルダー(リポジトリの中の、サブフォルダー)を渡したときは、上へたどって、`.git` のあるフォルダーを開く。
+
+成功の結果:
+
+```json
+{
+  "content": [{ "type": "text", "text": "Sabun-miru を開きました: rsv(作業ツリー rsv-feat9)、ブランチ feat/009-kiro-crew-embed"
+  }],
+  "structuredContent": {
+    "repo": "/home/u/work/rsv-feat9",
+    "name": "rsv",
+    "kind": "linked",
+    "ref": "feat/009-kiro-crew-embed",
+    "detached": null
+  },
+  "_meta": { "ui": { "resourceUri": "ui://sabun-miru/app" } }
+}
+```
+
+失敗の結果は、`isError: true`、`content` に日本語の説明(直し方つき)、`structuredContent` に `{"error":"<problem の値>"}`
+(`/api/worktrees` の `problem` と同じ値)。画面も、この結果を受けて、同じ説明を出す。説明に、ソースの中身は書かない。
+
+### ツール `sabun_miru_api`(画面の専用)
+
+| 項目 | 値 |
+| --- | --- |
+| `_meta.ui.visibility` | `["app"]`(モデルには見せない) |
+| 入力 `repo` | `structuredContent.repo` か、`/api/worktrees` の `id` |
+| 入力 `method` | `GET` か `POST` |
+| 入力 `path` | `/api/change-tree`、`/api/file-diff`、`/api/class-diagram`、`/api/metrics`、`/api/keywords`、`/api/worktrees` のどれか(ほかは、`status: 404`) |
+| 入力 `query`(任意) | 文字から文字への対応。`ref`、`path`、`view` など、各 API のクエリ |
+| 入力 `body`(任意) | `POST /api/keywords` の本文(JSON の値) |
+
+結果の `structuredContent` は `{"status": <HTTP の状態>, "body": "<応答の本文(JSON の文字)>"}`。
+`isError` は使わない(API のエラーは、`status` と `body` で、これまでの契約のまま返す)。
+サーバーは、呼ぶたびに、`repo` を、許す範囲と作業ツリーの決まりで確かめ直す。確かめに通らないときは、`status: 503` と、`{"error":"<problem の値>"}`。
+`query` に `ref` があり、その `ref` が、別の作業ツリーでチェックアウトされているときは、その作業ツリーで答える(上の「作業ツリーの決まり」3)。
+
+### 読み取り専用
+
+MCP サーバーも、constitution I のとおり。開いたリポジトリには読むだけで、書かない。対象のコードは動かさない。
+ネットワークは、待ち受けも、外への通信もしない。外部コマンドの起動は、`src/adapters/git.ts` の `git` だけ(既存のまま)。
+
 ## 決めたこと
 
 クエリの名前を `ref` にしたのは、`check:read-only` が、`branch` という文字列を、git の書き込みのサブコマンドとして止めるため
@@ -461,3 +676,6 @@ git には、パスを、`--literal-pathspecs` と `--` のあとで渡す(`*` �
 読むのは、`/api/change-tree` の変更にあるファイルのうち、対応する言語で、鍵や認証情報でないものを、基準から分かれたところと、
 選んだブランチの先頭から、`git cat-file blob` で読んだ文字だけ(作業中のフォルダーは読まない)。1 ファイルの上限は 1 MB で、
 読む数は 300 まで。当たった文字そのものは、返さず、ログにも書かない(constitution II)。分類とキーワードの表は、対象のコードに書き込まない、コードに置いた決まった一覧(データ)。
+
+作業ツリーの一覧は、`git worktree list` を使わず、`.git/worktrees/<名前>/{gitdir,HEAD}` を読んで作る。
+`check:read-only` は、`worktree` を git の書き込み系として止めている。規則をゆるめず、ファイルの読み取りで足りるので、そうした。
