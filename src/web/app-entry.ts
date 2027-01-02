@@ -4,7 +4,7 @@
 // Shadow DOM にするのは、画面の CSS が、ダッシュボードに漏れないように、ダッシュボードの CSS が、画面を崩さないようにするため。
 import { render } from "preact";
 import { h } from "preact";
-import { readStoredTarget, targetKey } from "../core/app-target";
+import { readStoredTarget, sessionProjectOf, targetKey } from "../core/app-target";
 import { AppRoot } from "./AppRoot";
 import css from "./style.css?inline";
 
@@ -48,13 +48,16 @@ function writeChoice(key: string, path: string | null): void {
   }
 }
 
-/** チャット(セッション)の作業フォルダー。チャットの記録の `project` を読む(`permissions.api` の `/api/chat/slots`)。 */
-async function sessionDirectory(sdkApi: ReturnType<SdkLike["useAppApi"]>, sessionKey: string) {
+/**
+ * チャット(セッション)の作業フォルダー。チャットの一覧(`permissions.api` の `/api/chat/slots`)の、そのチャットの `project`。
+ * 右パネルのタブに渡されるのは、チャットの鍵(`useAppInfo().session.sessionKey`)だけで、フォルダーは渡されない。
+ */
+async function sessionDirectory(
+  sdkApi: ReturnType<SdkLike["useAppApi"]>,
+  sessionKey: string,
+): Promise<string | null> {
   try {
-    const slot = await sdkApi.get<{ project?: unknown }>(
-      `/api/chat/slots/${encodeURIComponent(sessionKey)}?limit=1`,
-    );
-    return typeof slot.project === "string" && slot.project !== "" ? slot.project : null;
+    return sessionProjectOf(await sdkApi.get<unknown>("/api/chat/slots"), sessionKey);
   } catch {
     return null;
   }

@@ -8,27 +8,21 @@ Kiro Crew のための、たくさんの Git リポジトリの、ディレク�
 ([実行](https://github.com/satoshi256kbyte/kiro-crew-code-structure-viewer/actions/runs/53095499735) の `mock-…`)。
 開発する人向けの説明は、CONTRIBUTING.md にあります。
 
-## Kiro Crew で使う(Docker なし)
+## Kiro Crew で使う(App。Docker なし)
 
-Kiro Crew の「MCP Servers → Add your own」に、次の 1 項目を貼ります。Docker も、ビルドも要りません
-(Node.js 20 以上と git が要ります)。チャットで頼むと、Sabun-miru の画面が、チャットの中か右パネルに出ます。
+Sabun-miru は、Kiro Crew の App として、手で入れます(公開していないので、App Store にはありません)。
+チャットの右パネルの **Sabun-miru** のタブで、そのチャットの作業フォルダー(git worktree のこともある)の、編集中のブランチと基準ブランチの差が見えます。
 
-```json
-{
-  "mcpServers": {
-    "sabun-miru": {
-      "command": "npx",
-      "args": [
-        "-y",
-        "https://github.com/satoshi256kbyte/kiro-crew-code-structure-viewer/releases/download/v0.1.0/satoshi256kbyte-sabun-miru-mcp-0.1.0.tgz"
-      ]
-    }
-  }
-}
+```bash
+pnpm install --frozen-lockfile
+pnpm run app:package
+kirocrew app install "$PWD/dist-app/sabun-miru"
+# Settings → Security → Third-party apps で sabun-miru を信頼してから
+kirocrew app enable sabun-miru
 ```
 
-Share のスイッチ、右パネルの設定、リリースの作り方は、[docs/Kiro-Crewへの登録.md](docs/Kiro-Crewへの登録.md) にあります。
-作業ツリー(git worktree)のフォルダーも開けます。
+更新(`kirocrew app update sabun-miru --source …`)、外し方、開いてよいフォルダーの決め方は、
+[docs/Kiro-Crewへの登録.md](docs/Kiro-Crewへの登録.md) にあります。
 
 ## 起動(Docker。単体の画面)
 

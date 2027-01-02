@@ -12,6 +12,22 @@ export interface AppTarget {
 const usable = (path: string | null | undefined): path is string =>
   typeof path === "string" && path.startsWith("/") && !path.includes("\0");
 
+/**
+ * チャットの一覧(`GET /api/chat/slots` の答え。配列)から、そのチャットの作業フォルダー(`project`)を取る。
+ * 1 つのチャットの記録(`GET /api/chat/slots/<鍵>`)には `project` がないので、一覧を読む(Kiro Crew 0.18.0 の
+ * `dashboard/slot_projection.py` の `to_dict` と、`chat_api/slot_detail.py`)。見つからない、形が違うときは null。
+ */
+export function sessionProjectOf(slots: unknown, sessionKey: string): string | null {
+  if (!Array.isArray(slots) || sessionKey === "") return null;
+  for (const slot of slots as unknown[]) {
+    if (typeof slot !== "object" || slot === null) continue;
+    const { key, project } = slot as { key?: unknown; project?: unknown };
+    if (key !== sessionKey) continue;
+    return usable(typeof project === "string" ? project : null) ? (project as string) : null;
+  }
+  return null;
+}
+
 /** 選んだフォルダー(あれば)、セッションの作業フォルダー(あれば)の順に決める。絶対パスでないものは、ないものとする。 */
 export function chooseTarget(
   explicit: string | null | undefined,

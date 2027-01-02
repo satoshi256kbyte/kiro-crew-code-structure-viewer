@@ -86,11 +86,16 @@ export async function startFakeGateway(
         } else if (url.pathname === "/apps/sabun-miru/ui/index.mjs") {
           res.writeHead(200, { "content-type": "text/javascript" });
           res.end(readFileSync(join(APP, "ui", "index.mjs")));
+        } else if (url.pathname === "/api/chat/slots") {
+          // 本物と同じく、配列。1 つのチャットの記録には project がないので、画面は一覧を読む
+          res.writeHead(200, { "content-type": "application/json" });
+          res.end(JSON.stringify([...sessions].map(([key, project]) => ({ key, project }))));
         } else if (url.pathname.startsWith("/api/chat/slots/")) {
-          const key = decodeURIComponent(url.pathname.slice("/api/chat/slots/".length));
-          const project = sessions.get(key);
-          res.writeHead(project === undefined ? 404 : 200, { "content-type": "application/json" });
-          res.end(JSON.stringify(project === undefined ? { error: "no-slot" } : { key, project }));
+          // 1 つのチャットの記録(本物は project を持たない)
+          res.writeHead(200, { "content-type": "application/json" });
+          res.end(
+            JSON.stringify({ key: decodeURIComponent(url.pathname.slice(16)), messages: [] }),
+          );
         } else if (url.pathname.startsWith("/apps/sabun-miru/api/")) {
           const target = (req.url ?? "").slice("/apps/sabun-miru".length);
           proxied.push(target);

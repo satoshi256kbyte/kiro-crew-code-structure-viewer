@@ -7,26 +7,67 @@
 
 ## Summary
 
-stdio の MCP サーバー `sabun-miru-mcp`(`dist/mcp.mjs`)を足す。ツール `open_sabun_miru` が、`ui://sabun-miru/app`(画面の HTML 1
-枚)を指して、
-開く対象を `structuredContent` で返す。画面は、`ui/initialize` のあと、API の呼び出しを、`postMessage` で、画面専用のツール `sabun_miru_api` に変える。
-サーバーは、その呼び出しを、既存の `createApp`(Hono)の `fetch` に、待ち受けなしで渡す。単体の画面(Docker、HTTP)と、既存の API は、変えない。
+主な形は、Kiro Crew の **App**(`app.json`、右パネルのタブ `contributes.panelTabs`、Node のバックエンド)。利用者は、手元で `pnpm run
+app:package` を 1 回動かし、
+`kirocrew app install <dist-app/sabun-miru の絶対パス>`、信頼、`kirocrew app enable sabun-miru` で入れる。非公開のまま、App Store にも
+npm にも出さない。Docker は要らない。
+タブは、チャットの鍵から、チャットの作業フォルダー(作業ツリーのこともある)を知り、そのフォルダーのブランチと基準ブランチを比べる。
+バックエンドは、逆プロキシの署名(v2)を確かめてから、既存の API(Hono の `createApp`)を、待ち受けなしで呼ぶ。
 作業ツリーは、`.git` と、元の `.git/worktrees/*` を、ファイルとして読み、編集中のブランチ、一覧、指標の読み先を決める。
-新しい実行時の依存はない。Kiro Crew の道は、Docker を使わない(下の「配布の方法」)。
+副の形として、stdio の MCP サーバー(`sabun-miru-mcp`。MCP Apps の `ui://`)も残す。単体の画面(Docker、HTTP)と、既存の API は、変えない。
+新しい実行時の依存はない。
+
+## 鍵の確かめ: App は、チャットの作業フォルダーを知れるか
+
+**結論: 知れる。ただし、右パネルのタブに直接は渡されない。タブが、チャットの一覧を読んで知る。**
+
+| 段 | 根拠 |
+| --- | --- |
+| タブに渡されるのは、チャットの鍵だけ | `useAppInfo().session` は `{ sessionKey }` だけ(App Kit getting-started.md「useAppInfo().session」、ダッシュボードの `/vendor/kirocrew-app-sdk.d.ts` の `interface AppSession { sessionKey: string }`)。作業フォルダー(`cwd`)が渡されるのは、作曲欄の `contributes.sessionControls` だけ(manifest-reference.md「What the control is handed」の `session.cwd`) |
+| チャットの一覧に、作業フォルダーがある | `GET /api/chat/slots`(配列)の各行の `project`(Kiro Crew 0.18.0 の `kiro_crew/dashboard/slot_projection.py` の `to_dict`)。1 つのチャットの記録 `GET /api/chat/slots/<鍵>` には、`project` がない(`chat_api/slot_detail.py` の答えの項目)。API の文書は、一覧の行の項目を列挙していないので、ソースで確かめた |
+| 要る権限 | `permissions.api: ["/api/chat/slots"]`(App Kit api-reference.md「Host Sessions」の表: `sessions` は `/api/chat/slots` を宣言する)。画面の要求は、持ち主のダッシュボードのログインで送られるので、`deny_app_slot_access`(App のトークンのときだけ効く)は、効かない |
+| 確かめていないこと | 本物のダッシュボードで、タブから一覧が読めること。作業ツリーで動くチャットで、`project` が作業ツリーのフォルダーになること(Kiro Crew の `crewmate_worktree_scope.py` は、`project` を作業ツリーに書き換える) |
+
+代わりの道(作業フォルダーが読めないとき。依頼の順): (a) `agentTools` のツール(エージェントが、自分の作業フォルダーを渡す)は、**作らない**(一覧で読めるので、要らない。
+次の候補として残す)。(b) タブのフォルダーの欄(チャットごとに、ブラウザに覚える)と、(c) 許す範囲の中のリポジトリの一覧は、**作った**。
+
+## 開く対象の決め方
+
+| 順 | 対象 | 比べるもの |
+| --- | --- | --- |
+| 1 | タブで選んだフォルダー(フォルダーの欄、作業ツリーの一覧、リポジトリの一覧)。チャットごとに `localStorage` の `rsv.app-target:<鍵>` | そのフォルダーの `HEAD` のブランチ ↔ 基準 |
+| 2 | チャットの作業フォルダー(上の鍵の確かめ) | 同上。作業ツリーなら、その作業ツリーのブランチ |
+| 3 | なし | フォルダーの欄と、リポジトリの一覧を出す |
+
+- 基準は、`origin/HEAD`、`main`、`master` の順(既存の `resolveBase`)。切り離しは、短いコミットの名前を出し、変更ツリーの初期表示は、基準ブランチ。
+- タブは、どこから決めたかと、`作業ツリー wt-x の feat/x ↔ 基準 main` の形の文を、いつも出す。
+
+## App の作り
+
+| 論点 | 採用 | 退けた案(理由) |
+| --- | --- | --- |
+| 画面 | 入れ物の `div` を 1 つ作る React の部品(ダッシュボードの `window.__kirocrew_modules.react`)。中の Shadow DOM に、既存の Preact の画面を描く | (ii) React と SDK の共通の部品で書き直す(部品を二重に持つ)。(iii) `preact/compat` を React として混ぜる(ダッシュボードの React と、別の React が 1 つの木に混ざる) |
+| iframe で出す | 使わない | 右パネルのタブは iframe ではない(manifest-reference.md「contributes.panelTabs」: 「never an iframe」)。`ui.frameSources` は `https://` とホスト名だけで、`localhost` と IP は断られる。`backend.webOrigin` は、ダッシュボードが `localhost` のときだけ |
+| API の送り先 | 画面は `/apps/sabun-miru/api/<道>?repo=<フォルダー>` に `fetch`(ゲートウェイの逆プロキシ。持ち主のログインで認証) | `useAppApi()`(ゲートウェイの API のための口で、App のバックエンドの道ではない) |
+| バックエンド | `backend/sabun-miru-app.mjs`(wasm を含む 1 ファイル)。署名(v2)を確かめ、`/health` だけは署名なし | `package.json` を置いて、起動のときに `npm install`(利用者のマシンで依存を取る。App Kit は、`package.json` があり `node_modules` がないと、入れる) |
+| 許す範囲 | App のデータのフォルダーの `settings.json`(読むだけ)。なければ `$HOME` | 環境変数(App Kit は、App ごとの環境変数を渡さない) |
+| 設定(順、キーワード、「使わない」) | これまでどおり `localStorage` | App のデータに覚える(サーバーに書き込みの口ができる。constitution I、VI) |
+| MCP サーバー | 副の形として残す(チャットの中の画面、ほかの MCP クライアント) | 外す(作った、試した部品を捨てる。App を入れない利用者の道がなくなる) |
+| 入れ方 | 手元のフォルダーから(`kirocrew app install <絶対パス>`)。`install` は、フォルダーを `~/.kiro/crew/apps/sabun-miru/` に写し、`data/` を作る(手元で確かめた) | git の URL(非公開のリポジトリで、資格情報が要る)。App Store、npm、GitHub Release(公開しない、と利用者が決めた) |
 
 ## Technical Context
 
 **Language/Version**: TypeScript 6、Node.js 26
 
-**Primary Dependencies**: 実行時は変更なし。開発用に `@modelcontextprotocol/sdk`(適合の確かめだけ)。OSV-Scanner(SCA)を通す
+**Primary Dependencies**: 実行時は変更なし。開発用に `@modelcontextprotocol/sdk` 1.32.3(適合の確かめだけ)。OSV-Scanner 2.3.5 で、問題なし
 
-**Storage**: なし。枠の中の画面は、`localStorage` が使えない(`null` のオリジン)ので、メモリだけ(閉じると初期に戻る)
+**Storage**: なし。App のタブは、チャットごとの選択を `localStorage` に覚える。MCP の枠の中の画面は、`localStorage` が使えない(`null` のオリジン)ので、メモリだけ
 
 **Testing**: Vitest、fast-check、Playwright。作業ツリーのフィクスチャは、`git worktree add` で作る(`test/fixtures/worktrees.ts`)
 
 **Target Platform**: Linux、macOS(POSIX のパス)。Windows のパス(`C:\`)は、今は含めない
 
-**Project Type**: web-service + stdio のサーバー
+**Project Type**: web-service + Kiro Crew の App + stdio のサーバー
 
 **Performance Goals**: `open_sabun_miru` は 1 秒以内(ファイルの読み取りだけ)。画面の API は、既存と同じ
 
@@ -69,48 +110,17 @@ stdio の MCP サーバー `sabun-miru-mcp`(`dist/mcp.mjs`)を足す。ツール
 | `window.fetch` を、枠の中で、上書きする | 退ける | 暗黙で、型が効かない。読む側から、どこへ行くか分からない |
 | 画面ごとに、API のクライアントを作り直す | 退ける | 範囲が大きい(YAGNI) |
 
-## 配布の方法(Kiro Crew の道が、主。Docker は、任意の単体の道)
+## 副の形(MCP サーバー)の配布
 
-利用者の要件: Docker なし。Kiro Crew の「MCP Servers → Add your own」に、`command` と引数の 1 つの項目を足すだけで、すぐ使える。手作業のビルドはしない。
-サーバーは、引数なしで起動し、実行中にネットワークを使わず、作業フォルダーを読み、範囲を守り、tree-sitter の wasm を同梱する。
+`pnpm run build:mcp` の `dist/sabun-miru-mcp.mjs`(wasm を含む 1 ファイル)を、`node <パス>` で起動する。公開しない(npm、Release を使わない)。
+Node の最低の版は 20(`--target=node20`)。CI の `bundle` が、Node 20、22、26 で、実際の stdio の握手とツールの呼び出しを確かめる。
 
-| 案 | 入れる手間 | 供給網のリスク | Node の要件 | 判定 |
-| --- | --- | --- | --- | --- |
-| (a) npm のパッケージ `npx -y <名前>` | 項目 1 つ。最初の起動で、レジストリから取る(あとはキャッシュ) | 名前の取り合い(typosquat)、アカウントの乗っ取り。来歴(provenance)つきの公開で減らせる | 束が要る版(下の実測) | **目標**。ただし、公開は、外からは戻せないので、この PR では行わない(利用者の操作) |
-| (b) `npx github:satoshi256kbyte/…` | 項目 1 つ。ただし、入れるときに、`prepare` でビルドする | 開発用の依存(約 270 MB)を、利用者の環境で入れる。pnpm 専用(`packageManager`)で、npm では、ロックが効かない | ビルドに Node 26(`engines`)。起動まで数分。Kiro Crew の起動の期限に収まらない見込み | 退ける |
-| (c) 束 1 ファイル(`sabun-miru-mcp.mjs`)を GitHub Release に付ける。`node <パス>` | ダウンロードを 1 回(手作業)。そのあと、項目 1 つ | GitHub Release のファイルと、チェックサム。ビルドは CI で、再現できる | 同上 | **束そのものは採用**(a) と (c') の中身 |
-| (c') 同じ束を、npm のパッケージの形(`.tgz`)にして、Release に付け、`npx -y <Release の URL>` | 項目 1 つ。手作業なし。最初の起動で、URL から取る(リポジトリは公開) | GitHub Release(公開のリポジトリ)。Release を作る人が、利用者(承認が要る) | 同上 | **主**。npm の公開を待たずに、今日から、(a) と同じ項目の形で使える |
-| (d) Docker | イメージのビルドと、`docker run` | 基本イメージ | コンテナの中 | 単体の画面(HTTP)の道として残す。Kiro Crew の道には使わない |
-
-- **中身は、(a)(c)(c') で同じ**: CI が、`satoshi256kbyte-sabun-miru-mcp-<版>.tgz`(`bin` は 1 つの `sabun-miru-mcp.mjs`、
-  実行時の依存なし)を作る。
-  `dist/mcp.mjs` の作り方は、`scripts/build-mcp.mjs`。
-- **主の項目**: `{"command":"npx","args":["-y",
-  "https://github.com/satoshi256kbyte/kiro-crew-code-structure-viewer/releases/download/v<版>/sabun-miru-mcp-<版>.
-  tgz"]}`。
-  npm に公開したあとは、`"args":["-y","@satoshi256kbyte/sabun-miru-mcp"]` に置き換える(範囲つきの名前は、未使用だった。確認は、下の「npm の公開」)。
-- **束に入れるもの**: 画面の JS と CSS(HTML に埋め込む)、tree-sitter 本体と、Python、TypeScript、TSX の文法の wasm(埋め込む。約 3.5 MB)。
-  wasm は、`Parser.init({ wasmBinary })` と `Language.load(bytes)` で読み、ファイルの場所を探さない。束の大きさは、約 5 MB。
-- **Node の最低の版**: 20。束は `--target=node20` で作り、Node 18.20、20.20、22.12、22.24、26 の手元の実行で、握手とツールの呼び出しが通った
-  (18 は終わった版なので、約束しない)。CI は 20、22、26 で確かめる。Hono と `@hono/node-server` の `engines`(`>=22.12`)は、HTTP を待ち受けるときの版で、
-  束は待ち受けないため、当てはまらない。リポジトリが 26 に固定しているのは、開発の版。束の利用者に、26 は求めない。
-  Kiro Crew を動かすマシンの Node の版は、確かめられない(`npx` を使うので、Node と npm が要る。なければ、Node を入れる手間が残る。PR の「確かめていないこと」に書く)。
-- **ネットワーク**: 起動のとき(npx が束を取るとき)だけ。サーバーの実行中は、待ち受けも、外への通信も、ない。(c)(ダウンロードして `node <パス>`)なら、取るのも 1 回だけ。
-- **作業フォルダー**: 起動したフォルダーと、`roots/list`(Kiro Crew が、セッションの作業フォルダーを伝えるとき)。ただし、`npx` 経由では、起動したフォルダーが、`npx`
-  の作業フォルダーと同じか、確かめられない。
-- **煙の確かめが、自前のスクリプトである理由**: 一般のテストの道具(Vitest)は、開発の版(Node 26)と開発用の依存で動く。配布物の最低の版(Node 20)と、`npx` で起動した形は、
-  依存のない素の Node のスクリプトで、別のプロセスとして確かめる必要がある(constitution V の「自前の検査」の記録。`docs/品質.md`)。
-- **CI**: `bundle` ジョブ(既存の `ci` に足す)。束と `.tgz` を作り、`npm pack` の中身を確かめ、`.tgz` を、空のフォルダーに入れて(`npm install
-  --ignore-scripts`、ネットワークは npm のレジストリに使わない)、
-  Node 20、22、26 で、実際の stdio の握手と `open_sabun_miru` の呼び出しを行い、作業ツリーのフィクスチャを開く。公開はしない。`.tgz` は、アーティファクトに上げる。
-- **Release**: `.github/workflows/release.yml`。`v*` のタグの push で、`.tgz` を作って、同じ確かめを通し、GitHub Release に付ける。タグを
-  push するのは、利用者(承認が要る)。
-  npm への公開は、リポジトリの変数 `NPM_PUBLISH=true` と、`NPM_TOKEN` があるときだけ、`npm publish --provenance --access public`
-  で行う(既定では動かない)。
-- **npm の公開(利用者の操作)**: 名前は、調べた時点(2027-01-01)で、`sabun-miru-mcp` も `@satoshi256kbyte/sabun-miru-mcp` も、未使用(`npm
-  view` が 404)。公開の前に、もう一度確かめる。
-  範囲つきの名前は、npm のユーザー名(`satoshi256kbyte`)が、自分のものなら使える。公開は、2 段階認証と、`--provenance`(GitHub Actions の `id-token:
-  write`)で行う。
+- 煙の確かめが、自前のスクリプト(`scripts/smoke-app.mjs`、`scripts/smoke-mcp.mjs`)である理由: 一般のテストの道具(Vitest)は、開発の版(Node
+  26)と開発用の依存で動く。
+  配布物を、最低の版(Node 20)で、実際の起動の形(ゲートウェイと同じ環境変数、標準入出力)で、別のプロセスとして確かめる必要がある(constitution V の「自前の検査」の記録。`docs/品質.md`)。
+- `app.json` は、手元で、Kiro Crew の検査(`kiro_crew.apps.manifest.AppManifest.validate`)と、空のデータの場所への `kirocrew app
+  install` を通した
+  (`KIROCREW_HOME=<一時>`)。CI には Kiro Crew がないので、CI は `smoke-app.mjs` の形の確かめだけ。
 
 ## 作業ツリーの決め方
 

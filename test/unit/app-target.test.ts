@@ -3,6 +3,7 @@ import {
   chooseTarget,
   comparisonLabel,
   readStoredTarget,
+  sessionProjectOf,
   SOURCE_TEXT,
   targetKey,
 } from "../../src/core/app-target";
@@ -64,5 +65,26 @@ describe("comparisonLabel", () => {
       session: "このチャットの作業フォルダー",
       none: "未選択",
     });
+  });
+});
+
+describe("sessionProjectOf", () => {
+  const slots = [
+    { key: "dashboard:chat-1", project: "/work/wt-x" },
+    { key: "dashboard:chat-2", project: "" },
+    { key: "dashboard:chat-3" },
+    null,
+    "x",
+    { key: "dashboard:chat-4", project: "relative" },
+  ];
+  it("一覧から、そのチャットの project を取る", () => {
+    expect(sessionProjectOf(slots, "dashboard:chat-1")).toBe("/work/wt-x");
+  });
+  it("ない、空、相対、形が違う、鍵が空のときは null", () => {
+    for (const key of ["dashboard:chat-2", "dashboard:chat-3", "dashboard:chat-4", "nope", ""]) {
+      expect(sessionProjectOf(slots, key)).toBeNull();
+    }
+    expect(sessionProjectOf({ slots }, "dashboard:chat-1")).toBeNull();
+    expect(sessionProjectOf([{ key: "k", project: 1 }], "k")).toBeNull();
   });
 });
