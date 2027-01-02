@@ -43,12 +43,23 @@ export interface ReportSource {
    * false(既定)のときは、数字がない(不明)。
    */
   readonly absentIsZero?: boolean;
+  /**
+   * このレポートが、調べたファイルをすべて書く形式のとき true。変えたファイルが 1 つも入っていなければ、古いかもしれない
+   * (docs/成果物の鮮度の判定.md)。指摘のある(しきい値を超えた)ものだけを書く形式、関数ごとの形式は、false(既定)。
+   */
+  readonly listsAllFiles?: boolean;
 }
 
 const JSCPD_PATHS = ["jscpd-report.json", "reports/jscpd-report.json", "report/jscpd-report.json"];
 
 export const SOURCES: readonly ReportSource[] = [
-  { language: "python", metric: "coverage", paths: ["coverage.xml"], parsers: [parseCobertura] },
+  {
+    language: "python",
+    metric: "coverage",
+    paths: ["coverage.xml"],
+    parsers: [parseCobertura],
+    listsAllFiles: true,
+  },
   {
     language: "python",
     metric: "complexity",
@@ -60,6 +71,7 @@ export const SOURCES: readonly ReportSource[] = [
     metric: "coverage",
     paths: ["coverage/lcov.info", "lcov.info", "coverage/cobertura-coverage.xml"],
     parsers: [parseLcov, parseCobertura],
+    listsAllFiles: true,
   },
   {
     language: "typescript",
@@ -73,8 +85,20 @@ export const SOURCES: readonly ReportSource[] = [
     ],
     parsers: [parseEslint, parseLizard],
   },
-  { language: "python", metric: "duplication", paths: JSCPD_PATHS, parsers: [parseJscpd] },
-  { language: "typescript", metric: "duplication", paths: JSCPD_PATHS, parsers: [parseJscpd] },
+  {
+    language: "python",
+    metric: "duplication",
+    paths: JSCPD_PATHS,
+    parsers: [parseJscpd],
+    listsAllFiles: true,
+  },
+  {
+    language: "typescript",
+    metric: "duplication",
+    paths: JSCPD_PATHS,
+    parsers: [parseJscpd],
+    listsAllFiles: true,
+  },
   {
     language: "python",
     metric: "lint",
@@ -87,5 +111,6 @@ export const SOURCES: readonly ReportSource[] = [
     metric: "lint",
     paths: ["eslint-lint.json", "reports/eslint-lint.json", "eslint.json", "reports/eslint.json"],
     parsers: [parseEslintLint],
+    listsAllFiles: true,
   },
 ];

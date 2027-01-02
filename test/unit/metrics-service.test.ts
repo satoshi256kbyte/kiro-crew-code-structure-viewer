@@ -294,7 +294,14 @@ describe("loadMetrics", () => {
     );
     expect(noBase).toEqual({
       ok: true,
-      value: { branch: "x", base: null, files: [], unavailable: [], notes: { truncated: false } },
+      value: {
+        branch: "x",
+        base: null,
+        files: [],
+        unavailable: [],
+        freshness: [],
+        notes: { truncated: false },
+      },
     });
     const none = await loadMetrics(
       { ...git, listBranches: () => Promise.resolve([]) },
@@ -303,7 +310,14 @@ describe("loadMetrics", () => {
     );
     expect(none).toEqual({
       ok: true,
-      value: { branch: null, base: null, files: [], unavailable: [], notes: { truncated: false } },
+      value: {
+        branch: null,
+        base: null,
+        files: [],
+        unavailable: [],
+        freshness: [],
+        notes: { truncated: false },
+      },
     });
   });
   it("git の失敗は、そのまま投げる(サーバーが、中身を含めず 500 にする)", async () => {

@@ -13,7 +13,7 @@ import type { KeywordCount } from "../core/keywords";
 import { sortByOrder } from "../core/keyword-order";
 import { KeywordBadges } from "./KeywordBadges";
 import { KeywordSummary } from "./KeywordSummary";
-import { MetricBadges, type UnavailableSet } from "./MetricBadges";
+import { MetricBadges, staleKeys, type UnavailableSet } from "./MetricBadges";
 import { MetricsPanel } from "./MetricsPanel";
 import { useKeywordPrefs } from "./use-keyword-prefs";
 import { useKeywords } from "./use-keywords";
@@ -63,6 +63,8 @@ function Lines({ lines }: { lines: LineCounts | null }) {
 interface Badges {
   readonly files: ReadonlyMap<string, FileMetrics>;
   readonly unavailable: UnavailableSet;
+  /** 古いかもしれないレポートの、「言語:指標」。数字に「かもしれない」の印を付ける。 */
+  readonly stale: UnavailableSet;
   /** ファイルごとの注意キーワード。 */
   readonly keywords: ReadonlyMap<string, readonly KeywordCount[]>;
   /** 今の、分類の順(説明の位置に使う)。 */
@@ -106,7 +108,9 @@ function Nodes({
               {node.kind === "file" && (
                 <span class={`status badge ${node.status}`}>{STATUS_LABEL[node.status]}</span>
               )}
-              {file !== undefined && <MetricBadges file={file} unavailable={badges.unavailable} />}
+              {file !== undefined && (
+                <MetricBadges file={file} unavailable={badges.unavailable} stale={badges.stale} />
+              )}
               {keywords !== undefined && <KeywordBadges keywords={keywords} order={badges.order} />}
             </div>
             {node.kind === "dir" && (
@@ -264,10 +268,17 @@ function Changes({
           unavailable: new Set(
             metrics.data.unavailable.map((u) => hiddenKey(u.language, u.metric)),
           ),
+          stale: staleKeys(metrics.data),
           keywords: keywordMap,
           order: prefs.order,
         }
-      : { files: new Map(), unavailable: new Set(), keywords: keywordMap, order: prefs.order };
+      : {
+          files: new Map(),
+          unavailable: new Set(),
+          stale: new Set(),
+          keywords: keywordMap,
+          order: prefs.order,
+        };
   return (
     <>
       <div class="tree" aria-label="変更ツリー">
@@ -275,7 +286,7 @@ function Changes({
       </div>
       <KeywordSummary state={keywords} prefs={prefs} />
       <MetricsPanel repo={data.repo} metrics={metrics} diagram={diagram} />
-      <DiagramTabs branch={branch} classDiagram={diagram} />
+      <DiagramTabs repo={data.repo} branch={branch} classDiagram={diagram} />
       {openPath !== null && (
         <FileDiffView branch={branch} path={openPath} view={view} onView={onView} />
       )}

@@ -118,3 +118,29 @@ export interface TemplateParserPort {
   /** 形が読み取れない、未知のタグ、上限(エイリアス、節の数、入れ子)を超えたときは null。 */
   parse(path: string, source: string): TemplateValue | null;
 }
+
+/**
+ * 作業中のフォルダーのファイルの、更新時刻を読む口。実装は src/adapters/work-tree.ts。読むだけで、書かない。
+ * 成果物の鮮度の判定(docs/成果物の鮮度の判定.md)が使う。
+ */
+export interface FileTimePort {
+  /**
+   * リポジトリの直下からの相対パスの、普通のファイルの更新時刻(ミリ秒)。
+   * ファイルがない、普通のファイルでない、リポジトリの外を指すシンボリックリンク、読めないものは、結果に入れない。
+   */
+  workFileTimes(paths: readonly string[]): Promise<Map<string, number>>;
+}
+
+/** コミットの時刻を読む口。実装は src/adapters/git.ts(読み取りの `git log` だけ)。引数のブランチ名は、手元のブランチの一覧にあるものだけを渡す。 */
+export interface CommitTimePort {
+  /** ブランチの先頭から見て、パスのどれかを最後に変えたコミットの時刻(ミリ秒)。変えたコミットがなければ null。 */
+  lastCommitTime(ref: string, paths: readonly string[]): Promise<number | null>;
+}
+
+/** 鮮度の判定に使う口と、時計。口がないものは、その側の判定をしない(知らせない)。 */
+export interface FreshnessOptions {
+  readonly fileTimes?: FileTimePort | undefined;
+  readonly commitTimes?: CommitTimePort | undefined;
+  /** いまの時刻(ミリ秒)。テストで固定する。なければ `Date.now()`。 */
+  readonly now?: number | undefined;
+}

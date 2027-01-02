@@ -33,13 +33,16 @@ function workspaceFactory(options: AppBackendOptions): () => Promise<Workspace> 
       layout,
       createApi: (location) => {
         const git = createGitPort(location.root);
+        const workTree = createWorkTreePort(location.root);
         return createApp({
           git,
           tree: git,
           classParser,
           hclParser,
           templateParser,
-          workTree: createWorkTreePort(location.root),
+          workTree,
+          fileTimes: workTree,
+          commitTimes: git,
           repoName: basename(location.root),
         });
       },

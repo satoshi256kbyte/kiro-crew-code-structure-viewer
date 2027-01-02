@@ -1,4 +1,6 @@
+import { judgeCdkOut } from "./cdk-freshness";
 import { isSensitivePath } from "./change-tree";
+import type { CdkOutStale } from "./freshness";
 import { readChanges, selectBranch } from "./change-tree-service";
 import {
   buildIacDiagram,
@@ -21,6 +23,7 @@ import {
 import { resolveFolder } from "./iac-resolve";
 import { mapLimit } from "./map-limit";
 import type {
+  FreshnessOptions,
   GitPort,
   HclParserPort,
   TemplateParserPort,
@@ -53,6 +56,8 @@ export interface IacDiagramNotes {
   readonly baseMissing: boolean;
   /** CDK で、先頭の `cdk.out` がなかったフォルダー(リポジトリの直下は `.`)。 */
   readonly cdkOutMissing: readonly string[];
+  /** CDK で、先頭の `cdk.out` が、アプリのコードの変更より前に作られたようなフォルダー(古いかもしれない。推測)。 */
+  readonly cdkOutStale: readonly CdkOutStale[];
 }
 
 export interface IacDiagramResponse {
@@ -85,6 +90,7 @@ const NO_NOTES: IacDiagramNotes = {
   dataSources: 0,
   baseMissing: false,
   cdkOutMissing: [],
+  cdkOutStale: [],
 };
 
 /** ファイルの文字を読んで、ブロックにする。ファイルがない、大きすぎる、読み取れないときは null。 */
@@ -135,6 +141,7 @@ interface Loaded {
   readonly dataSources: number;
   readonly baseMissing: boolean;
   readonly cdkOutMissing: readonly string[];
+  readonly cdkOutStale: readonly CdkOutStale[];
 }
 
 const EMPTY_LOADED: Loaded = {
@@ -145,6 +152,7 @@ const EMPTY_LOADED: Loaded = {
   dataSources: 0,
   baseMissing: false,
   cdkOutMissing: [],
+  cdkOutStale: [],
 };
 
 type Change = Awaited<ReturnType<typeof readChanges>>[number];
@@ -344,6 +352,7 @@ async function readCdk(
   scope: Scope,
   apps: readonly CdkApp[],
   checkedOut: boolean,
+  freshness: { readonly options: FreshnessOptions; readonly changes: readonly Change[] },
 ): Promise<Loaded> {
   const { base, branch, branchFiles, baseFiles } = scope;
   const { templateParser: parser, workTree } = readers;
@@ -351,6 +360,7 @@ async function readCdk(
   const after: IacResource[] = [];
   const changedPaths = new Set<string>();
   const missing: string[] = [];
+  const stale: CdkOutStale[] = [];
   let unreadable = 0;
   let baseMissing = false;
   for (const app of apps) {
@@ -370,6 +380,16 @@ async function readCdk(
       continue;
     }
     const basePaths = baseFiles.filter(isTemplateIn(app.out)).sort().slice(0, MAX_OUT_TEMPLATES);
+    const late = await judgeCdkOut({
+      options: freshness.options,
+      branch,
+      changes: freshness.changes,
+      appDir: app.dir,
+      out: app.out,
+      templates: headPaths,
+      fromWork: fromWork !== undefined,
+    });
+    if (late !== null) stale.push(late);
     const heads = await mapLimit(headPaths, CONCURRENCY, async (path) => ({
       path,
       resources: readTemplateText(
@@ -415,6 +435,7 @@ async function readCdk(
     unreadable,
     baseMissing,
     cdkOutMissing: missing,
+    cdkOutStale: stale,
   };
 }
 
@@ -428,7 +449,7 @@ export async function loadIacDiagram(
   tree: TreeListPort,
   parser: HclParserPort,
   requestedRef: string | undefined,
-  options: Readers & { readonly source?: string | undefined } = {},
+  options: Readers & FreshnessOptions & { readonly source?: string | undefined } = {},
 ): Promise<IacDiagramResult> {
   const requested = options.source;
   if (requested !== undefined && !IAC_SOURCES.includes(requested as IacSource)) {
@@ -495,7 +516,10 @@ export async function loadIacDiagram(
     const read = loadedFromTemplates(templates);
     loaded = { ...read, unreadable: read.unreadable + skipped };
   } else if (source === "cdk" && templateParser !== undefined && apps.length > 0) {
-    loaded = await readCdk(git, { templateParser, workTree }, scope, apps, checkedOut);
+    loaded = await readCdk(git, { templateParser, workTree }, scope, apps, checkedOut, {
+      options,
+      changes,
+    });
   }
 
   const diagram = buildIacDiagram(loaded.before, loaded.after, loaded.changedPaths);
@@ -518,6 +542,7 @@ export async function loadIacDiagram(
         dataSources: loaded.dataSources,
         baseMissing: loaded.baseMissing,
         cdkOutMissing: loaded.cdkOutMissing,
+        cdkOutStale: loaded.cdkOutStale,
       },
     },
   };

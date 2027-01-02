@@ -1,6 +1,6 @@
 // 対象のリポジトリを読む。git の起動は、ここだけ(constitution I)。読み取りのサブコマンドだけを使う。
 import { execFile } from "node:child_process";
-import type { GitPort, TreeListPort } from "../core/ports";
+import type { CommitTimePort, GitPort, TreeListPort } from "../core/ports";
 
 const MAX_OUTPUT = 256 * 1024 * 1024;
 
@@ -17,7 +17,10 @@ export class GitError extends Error {
   }
 }
 
-export function createGitPort(repo: string): GitPort & TreeListPort {
+/** `git log` に、一度に渡すパスの数。長すぎる引数を避ける。 */
+const TIME_CHUNK = 200;
+
+export function createGitPort(repo: string): GitPort & TreeListPort & CommitTimePort {
   const env: NodeJS.ProcessEnv = {
     ...process.env,
     GIT_OPTIONAL_LOCKS: "0",
@@ -149,6 +152,28 @@ export function createGitPort(repo: string): GitPort & TreeListPort {
     async listBaseFiles(base, branch) {
       const point = await run(["merge-base", `refs/heads/${base}`, `refs/heads/${branch}`]);
       return point.code === 0 ? listFiles(point.stdout.trim()) : [];
+    },
+    async lastCommitTime(ref, paths) {
+      const chunks: string[][] = [];
+      for (let i = 0; i < paths.length; i += TIME_CHUNK)
+        chunks.push(paths.slice(i, i + TIME_CHUNK));
+      // 1 回の呼び出しが、パスのどれかを最後に変えたコミットの時刻を返す。分けたものは、並べて読み、最大を取る
+      const times = await Promise.all(
+        chunks.map(async (chunk) => {
+          const out = await mustRun([
+            "log",
+            "-1",
+            "--format=%ct",
+            `refs/heads/${ref}`,
+            "--",
+            ...chunk,
+          ]);
+          const seconds = Number(out.trim());
+          return out.trim() !== "" && Number.isFinite(seconds) ? seconds * 1000 : null;
+        }),
+      );
+      const found = times.filter((t): t is number => t !== null);
+      return found.length === 0 ? null : Math.max(...found);
     },
     findClassFiles: (branch, names) =>
       grepClassFiles(`refs/heads/${branch}`, `refs/heads/${branch}:`, names),

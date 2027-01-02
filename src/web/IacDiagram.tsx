@@ -4,6 +4,10 @@ import type { DiagramResource, ResourceMark } from "../core/iac-diagram";
 import type { IacDiagramResponse } from "../core/iac-diagram-service";
 import { BOX_HEIGHT, BOX_WIDTH, layoutIac } from "./iac-layout";
 import type { IacSource } from "../core/iac-model";
+import { cdkSnoozeKey, snooze, unsnooze } from "../core/metric-preferences";
+import { CdkStaleNotices, SnoozedList } from "./FreshnessNotice";
+import { EXAMPLE_NOTE } from "./freshness-text";
+import { useSnoozed } from "./use-snoozed";
 import {
   CDK_GUIDE,
   fit,
@@ -338,11 +342,13 @@ function CdkGuide({ dirs }: { dirs: readonly string[] }) {
           </p>
         );
       })}
+      <p class="example-note">{EXAMPLE_NOTE}</p>
     </section>
   );
 }
 
-function Body({ data }: { data: IacDiagramResponse }) {
+function Body({ repo, data }: { repo: string; data: IacDiagramResponse }) {
+  const [snoozed, updateSnoozed] = useSnoozed(repo);
   const [onlyRisk, setOnlyRisk] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
   const chosen = data.resources.find((r) => r.id === selected);
@@ -360,6 +366,25 @@ function Body({ data }: { data: IacDiagramResponse }) {
         </p>
       )}
       <Notes notes={data.notes} />
+      {data.source === "cdk" && (
+        <>
+          <CdkStaleNotices
+            stale={data.notes.cdkOutStale}
+            snoozed={snoozed}
+            onSnooze={(key) => {
+              updateSnoozed((now) => snooze(now, key));
+            }}
+          />
+          <SnoozedList
+            items={data.notes.cdkOutStale
+              .filter((s) => snoozed.has(cdkSnoozeKey(s.dir)))
+              .map((s) => ({ key: cdkSnoozeKey(s.dir), label: `cdk.out(フォルダー ${s.dir})` }))}
+            onRestore={(key) => {
+              updateSnoozed((now) => unsnooze(now, key));
+            }}
+          />
+        </>
+      )}
       {data.source === "cdk" && data.notes.cdkOutMissing.length > 0 && (
         <CdkGuide dirs={data.notes.cdkOutMissing} />
       )}
@@ -418,11 +443,13 @@ function SourceSwitch({
 }
 
 export function IacDiagramView({
+  repo,
   state,
   sources = [],
   current = null,
   onSource = () => undefined,
 }: {
+  repo: string;
   state: ApiState<IacDiagramResponse>;
   sources?: readonly IacSource[];
   current?: IacSource | null;
@@ -434,13 +461,13 @@ export function IacDiagramView({
       <SourceSwitch sources={sources} current={current} onChange={onSource} />
       {state.kind === "loading" && <p>読み込み中</p>}
       {state.kind === "error" && <p role="alert">{state.message}</p>}
-      {state.kind === "ready" && <Body data={state.data} />}
+      {state.kind === "ready" && <Body repo={repo} data={state.data} />}
     </section>
   );
 }
 
 /** 構成図のタブを開いたときに、読み込む。形式の選びは、ブランチを替えると、初めに戻る。 */
-export function IacDiagramSection({ branch }: { branch: string }) {
+export function IacDiagramSection({ repo, branch }: { repo: string; branch: string }) {
   const [choice, setChoice] = useState<{ branch: string; source: IacSource } | null>(null);
   const [known, setKnown] = useState<{ branch: string; sources: readonly IacSource[] } | null>(
     null,
@@ -459,6 +486,7 @@ export function IacDiagramSection({ branch }: { branch: string }) {
   const current = picked ?? (state.kind === "ready" ? state.data.source : null);
   return (
     <IacDiagramView
+      repo={repo}
       state={state}
       sources={sources}
       current={current}

@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+  cdkSnoozeKey,
+  parseSnoozed,
+  serializeSnoozed,
+  snooze,
+  snoozeStorageKey,
+  unsnooze,
   hiddenKey,
   hide,
   parseHidden,
@@ -47,5 +53,41 @@ describe("metric-preferences", () => {
     expect(serializeHidden(set)).toBe('["python:coverage","typescript:complexity"]');
     expect(parseHidden(serializeHidden(set))).toEqual(set);
     expect(serializeHidden(new Set())).toBe("[]");
+  });
+});
+
+describe("いまは気にしない(鮮度の知らせ)", () => {
+  it("保存の鍵は、「使わない」とは別。対象の名前ごと", () => {
+    expect(snoozeStorageKey("sample")).toBe("rsv.snoozed-freshness:sample");
+    expect(snoozeStorageKey("sample")).not.toBe(storageKey("sample"));
+  });
+  it("cdk.out の組は `cdk:<フォルダー>`", () => {
+    expect(cdkSnoozeKey("infra")).toBe("cdk:infra");
+    expect(cdkSnoozeKey(".")).toBe("cdk:.");
+  });
+  it("保存した文字を、集まりに戻す。知らない形、壊れた文字、長すぎるもの、制御文字は捨てる", () => {
+    expect(parseSnoozed(null)).toEqual(new Set());
+    expect(parseSnoozed('["python:coverage","cdk:.","cdk:infra/app"]')).toEqual(
+      new Set(["python:coverage", "cdk:.", "cdk:infra/app"]),
+    );
+    expect(parseSnoozed("nope")).toEqual(new Set());
+    expect(parseSnoozed("{}")).toEqual(new Set());
+    expect(
+      parseSnoozed(
+        JSON.stringify([
+          "ruby:coverage",
+          "python:nope",
+          1,
+          "cdk:",
+          `cdk:${"a".repeat(201)}`,
+          "cdk:a\nb",
+        ]),
+      ),
+    ).toEqual(new Set());
+  });
+  it("保存する文字は、並びが決まっている。選ぶと足され、戻すと消える", () => {
+    const set = snooze(snooze(new Set<string>(), "python:lint"), "cdk:.");
+    expect(serializeSnoozed(set)).toBe('["cdk:.","python:lint"]');
+    expect(serializeSnoozed(unsnooze(set, "cdk:."))).toBe('["python:lint"]');
   });
 });

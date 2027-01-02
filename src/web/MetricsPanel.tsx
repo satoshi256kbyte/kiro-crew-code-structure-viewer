@@ -19,11 +19,17 @@ import {
   parseHidden,
   serializeHidden,
   show,
+  snooze,
   storageKey,
+  unsnooze,
 } from "../core/metric-preferences";
 import type { FileMetrics, MetricsResponse } from "../core/metrics-service";
+import { useSnoozed } from "./use-snoozed";
+import { Command } from "./Command";
+import { FreshnessNotices, SnoozedList, snoozedLabel } from "./FreshnessNotice";
+import { EXAMPLE_NOTE } from "./freshness-text";
 import { HelpTip } from "./HelpTip";
-import { read, type UnavailableSet } from "./MetricBadges";
+import { MaybeMark, read, staleKeys, type UnavailableSet } from "./MetricBadges";
 import { LANGUAGE_LABEL, METRIC_EXPLAIN, METRIC_LABEL, TOOLS, type Tool } from "./metric-text";
 import type { ApiState } from "./use-api";
 
@@ -46,32 +52,6 @@ function useHidden(repo: string): [Set<string>, (next: Set<string>) => void] {
     }
   };
   return [hidden, update];
-}
-
-function copy(text: string): void {
-  try {
-    void navigator.clipboard.writeText(text).catch(() => undefined);
-  } catch {
-    // 使えないときは、文字を選んでコピーできる(`<code>`)
-  }
-}
-
-function Command({ label, command, owner }: { label: string; command: string; owner: string }) {
-  return (
-    <div class="command">
-      <span class="command-label">{label}</span>
-      <code>{command}</code>
-      <button
-        type="button"
-        aria-label={`${owner}の${label}をコピー`}
-        onClick={() => {
-          copy(command);
-        }}
-      >
-        コピー
-      </button>
-    </div>
-  );
 }
 
 function Candidate({ tool, recommended }: { tool: Tool; recommended: boolean }) {
@@ -127,6 +107,7 @@ function Guidance({
             ))}
         </div>
       ))}
+      <p class="example-note">{EXAMPLE_NOTE}</p>
     </section>
   );
 }
@@ -201,10 +182,12 @@ function MetricCell({
   metric,
   file,
   unavailable,
+  stale,
 }: {
   metric: FileMetricId;
   file: FileMetrics;
   unavailable: UnavailableSet;
+  stale: ReadonlySet<string>;
 }) {
   // 削除したファイルは、TODO の減り(▼N)だけを出す。ほかの欄は、空
   if (file.status === "deleted") {
@@ -224,6 +207,9 @@ function MetricCell({
       <span class="cell-value" data-tone={r.tone}>
         {r.compareWithBase === null ? r.value : `${r.value} (${r.compareWithBase})`}
       </span>
+      {stale.has(`${file.language}:${metric}`) && file.metrics[metric].head !== null && (
+        <MaybeMark />
+      )}
     </td>
   );
 }
@@ -231,10 +217,12 @@ function MetricCell({
 function MetricTable({
   data,
   unavailable,
+  stale,
   diagram,
 }: {
   data: MetricsResponse;
   unavailable: UnavailableSet;
+  stale: ReadonlySet<string>;
   diagram: ApiState<ClassDiagramResponse>;
 }) {
   const coupling = couplingByFile(diagram);
@@ -264,7 +252,13 @@ function MetricTable({
                   <CouplingCell key={metric} value={coupling?.get(file.path)} />
                 )
               ) : (
-                <MetricCell key={metric} metric={metric} file={file} unavailable={unavailable} />
+                <MetricCell
+                  key={metric}
+                  metric={metric}
+                  file={file}
+                  unavailable={unavailable}
+                  stale={stale}
+                />
               ),
             )}
           </tr>
@@ -284,13 +278,21 @@ export function MetricsPanel({
   diagram: ApiState<ClassDiagramResponse>;
 }) {
   const [hidden, setHidden] = useHidden(repo);
+  const [snoozed, updateSnoozed] = useSnoozed(repo);
   return (
     <section class="metrics" aria-label="指標">
       <h2>指標</h2>
       {metrics.kind === "loading" && <p>読み込み中</p>}
       {metrics.kind === "error" && <p role="alert">{metrics.message}</p>}
       {metrics.kind === "ready" && (
-        <Ready data={metrics.data} diagram={diagram} hidden={hidden} onChange={setHidden} />
+        <Ready
+          data={metrics.data}
+          diagram={diagram}
+          hidden={hidden}
+          onChange={setHidden}
+          snoozed={snoozed}
+          onSnoozed={updateSnoozed}
+        />
       )}
     </section>
   );
@@ -301,15 +303,28 @@ function Ready({
   diagram,
   hidden,
   onChange,
+  snoozed,
+  onSnoozed,
 }: {
   data: MetricsResponse;
   diagram: ApiState<ClassDiagramResponse>;
   hidden: ReadonlySet<string>;
   onChange: (next: Set<string>) => void;
+  snoozed: ReadonlySet<string>;
+  onSnoozed: (change: (now: Set<string>) => Set<string>) => void;
 }) {
+  // 「使わない」にした指標の知らせは、出さない
+  const entries = data.freshness.filter((e) => !hidden.has(hiddenKey(e.language, e.metric)));
+  const snoozedItems = entries
+    .filter((e) => snoozed.has(hiddenKey(e.language, e.metric)))
+    .map((e) => ({
+      key: hiddenKey(e.language, e.metric),
+      label: snoozedLabel(e.language, e.metric),
+    }));
   const unavailable: UnavailableSet = new Set(
     data.unavailable.map((u) => hiddenKey(u.language, u.metric)),
   );
+  const stale = staleKeys(data);
   const missing = data.unavailable.filter((u) => !hidden.has(hiddenKey(u.language, u.metric)));
   return (
     <>
@@ -317,6 +332,19 @@ function Ready({
         missing={missing}
         onHide={(m) => {
           onChange(hide(hidden, hiddenKey(m.language, m.metric)));
+        }}
+      />
+      <FreshnessNotices
+        entries={entries}
+        snoozed={snoozed}
+        onSnooze={(key) => {
+          onSnoozed((now) => snooze(now, key));
+        }}
+      />
+      <SnoozedList
+        items={snoozedItems}
+        onRestore={(key) => {
+          onSnoozed((now) => unsnooze(now, key));
         }}
       />
       <HiddenList
@@ -329,7 +357,7 @@ function Ready({
       {data.files.length === 0 ? (
         <p>指標を出せるファイル(Python、TypeScript)の変更はありません</p>
       ) : (
-        <MetricTable data={data} unavailable={unavailable} diagram={diagram} />
+        <MetricTable data={data} unavailable={unavailable} stale={stale} diagram={diagram} />
       )}
     </>
   );
