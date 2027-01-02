@@ -133,3 +133,5 @@ test/
 ## Complexity Tracking
 
 違反なし。
+
+> 注記(2027-01-02、constitution 2.0.0): 対象のコマンド(`cdk synth` を含む)を動かすボタンは、constitution VII で、作らないと決まった。この文書の「人が押したときだけ」「開いた問い」は、当時の記録。

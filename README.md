@@ -29,7 +29,7 @@ kirocrew app enable sabun-miru
 赤くなっていなくても、安全とは限りません。
 
 構成図は、`.tf`、CloudFormation のテンプレート、CDK が作った `cdk.out` のファイルの文字を読んで作ります。
-Terraform も `cdk synth` も動かしません(`cdk.out` がないときは、自分で `cdk synth` を実行してください)。そのため、次のものは、全部は読み切れません。
+Terraform も `cdk synth` も、対象のリポジトリのコマンドは、どれも動かしません(ボタンもありません)。`cdk.out` がないときは、案内の例を見て、お使いの環境のやり方で、自分で `cdk synth` を実行してください。そのため、次のものは、全部は読み切れません。
 
 - 変数、`for_each`、`count`、CloudFormation の `Parameters` の実際の値、`Conditions`、`Transform`
 - モジュール、入れ子のスタックの中身

@@ -835,8 +835,7 @@ git には、パスを、`--literal-pathspecs` と `--` のあとで渡す(`*` �
 IaC の構成図は、Terraform のファイルを、文字として読んで、形だけを調べる。`terraform` を含め、対象のコードと道具は動かさない(constitution I)。
 状態のファイル(`.tfstate`)と変数の値のファイル(`.tfvars`)は、秘密を含みうるので、読まない。秘密らしい設定の値は、返さない(constitution II)。
 CloudFormation と AWS CDK は、同じ形(`resources`、`edges`、`marks`)で、この API に足した。形式は、`source` で選ぶ。
-`cdk synth` は、対象の任意のコードを動かすので、動かさない。すでにできている `cdk.out` を読む。動かすボタンは、constitution の改正と、
-人の判断が要る([IaCの判定.md](IaCの判定.md)の「開いた問い」)。
+`cdk synth` は、対象の任意のコードを動かすので、動かさない。すでにできている `cdk.out` を読む。動かすボタンは、作らない(constitution VII)。
 
 作業ツリーの一覧は、`git worktree list` を使わず、`.git/worktrees/<名前>/{gitdir,HEAD}` を読んで作る。
 `check:read-only` は、`worktree` を git の書き込み系として止めている。規則をゆるめず、ファイルの読み取りで足りるので、そうした。
