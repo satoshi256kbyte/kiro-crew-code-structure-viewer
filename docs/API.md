@@ -462,9 +462,12 @@ git の読み取りのサブコマンドは使わず、`.git` と、元のリポ
     {
       "name": "rsv",
       "worktrees": [
-        { "id": "/home/u/work/rsv", "name": "rsv", "main": true, "ref": "main", "detached": null, "selectable": true },
-        { "id": "/home/u/work/rsv-feat9", "name": "rsv-feat9", "main": false, "ref": "feat/009-kiro-crew-embed", "detached": null, "selectable": true },
-        { "id": "/home/u/work/rsv-old", "name": "rsv-old", "main": false, "ref": null, "detached": "a1b2c3d", "selectable": false }
+        { "id": "/home/u/work/rsv", "name": "rsv", "main": true, "ref": "main", "detached": null, "selectable":
+        true },
+        { "id": "/home/u/work/rsv-feat9", "name": "rsv-feat9", "main": false, "ref": "feat/009-kiro-crew-embed",
+        "detached": null, "selectable": true },
+        { "id": "/home/u/work/rsv-old", "name": "rsv-old", "main": false, "ref": null, "detached": "a1b2c3d",
+        "selectable": false }
       ]
     }
   ],
@@ -564,8 +567,10 @@ Proxy Authentication」)。
    (`rsv.app-target:<セッションの鍵>`)に覚える。「このチャットの作業フォルダーに戻す」で、消す。
 2. そのチャット(セッション)の作業フォルダー。右パネルのタブは、`useAppInfo().session.sessionKey` でチャットを知る
    (App Kit getting-started.md「useAppInfo().session」。渡されるのは鍵だけで、フォルダーは含まない)。
-   画面は、`GET /api/chat/slots/<鍵>?limit=1` を、`useAppApi()` で読み、その `project` を、作業フォルダーとする
-   (`permissions.api` の `/api/chat/slots` が要る)。
+   画面は、チャットの一覧 `GET /api/chat/slots`(配列)を、`useAppApi()` で読み、その鍵の行の `project` を、作業フォルダーとする
+   (`permissions.api` の `/api/chat/slots` が要る)。1 つのチャットの記録 `GET /api/chat/slots/<鍵>` には、`project` がない
+   (Kiro Crew 0.18.0 の `dashboard/slot_projection.py` と `chat_api/slot_detail.py` で確かめた。一覧の行の項目は、App Kit
+   の文書に列挙されていない)。
 3. どちらもないとき(読めない、App のページから開いた): フォルダーの欄と、リポジトリの一覧を出し、選ばせる。
 
 画面は、どこから決めたか(「選んだフォルダー」「このチャットの作業フォルダー」)と、何と何を比べているか
@@ -612,7 +617,8 @@ API の形(上の各節)は、変わらない。
 
 ```json
 {
-  "content": [{ "type": "text", "text": "Sabun-miru を開きました: rsv(作業ツリー rsv-feat9)、ブランチ feat/009-kiro-crew-embed" }],
+  "content": [{ "type": "text", "text": "Sabun-miru を開きました: rsv(作業ツリー rsv-feat9)、ブランチ feat/009-kiro-crew-embed"
+  }],
   "structuredContent": {
     "repo": "/home/u/work/rsv-feat9",
     "name": "rsv",
