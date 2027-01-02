@@ -2,6 +2,7 @@
 import { basename } from "node:path";
 import { createClassParser, type ParserAssets } from "../adapters/class-parser";
 import { createGitPort } from "../adapters/git";
+import { createHclParser } from "../adapters/hcl-parser";
 import { createRepoLayoutPort } from "../adapters/repo-layout";
 import { createWorkTreePort } from "../adapters/work-tree";
 import { createApp } from "../server/app";
@@ -45,18 +46,23 @@ export function hasRootsCapability(params: unknown): boolean {
 export function startMcp(options: McpOptions): McpRuntime {
   const layout = createRepoLayoutPort();
   const classParser = createClassParser(options.parserAssets);
+  const hclParser = createHclParser(options.parserAssets);
   let rootsSupported = false;
   let rpc: ReturnType<typeof createRpc> | null = null;
 
   const workspace: Workspace = createWorkspace({
     layout,
-    createApi: (location): ApiApp =>
-      createApp({
-        git: createGitPort(location.root),
+    createApi: (location): ApiApp => {
+      const git = createGitPort(location.root);
+      return createApp({
+        git,
+        tree: git,
         classParser,
+        hclParser,
         workTree: createWorkTreePort(location.root),
         repoName: basename(location.root),
-      }),
+      });
+    },
     configuredRoots: parseRoots(options.env["SABUN_MIRU_ALLOWED_ROOTS"]),
     defaultRepo: parseRoots(options.env["SABUN_MIRU_DEFAULT_REPO"])[0] ?? null,
     startDir: options.cwd,

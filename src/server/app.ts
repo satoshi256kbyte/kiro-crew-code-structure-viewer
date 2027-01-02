@@ -2,11 +2,18 @@ import { serveStatic } from "@hono/node-server/serve-static";
 import { Hono } from "hono";
 import { loadChangeTree } from "../core/change-tree-service";
 import { loadClassDiagram } from "../core/class-diagram-service";
+import { loadIacDiagram } from "../core/iac-diagram-service";
 import { loadFileDiff } from "../core/file-diff-service";
 import { LIMITS, validateSettings } from "../core/keyword-settings";
 import { loadKeywords } from "../core/keywords-service";
 import { loadMetrics } from "../core/metrics-service";
-import type { ClassParserPort, GitPort, WorkTreePort } from "../core/ports";
+import type {
+  ClassParserPort,
+  GitPort,
+  HclParserPort,
+  TreeListPort,
+  WorkTreePort,
+} from "../core/ports";
 import type { Problem } from "../core/repo-layout";
 import { problemWorktrees, type WorktreesResponse } from "../core/worktrees";
 
@@ -15,6 +22,10 @@ export interface AppOptions {
   readonly git?: GitPort;
   /** ファイルの文字から、クラスを読み取る口。なければ、クラス図の API は 503。 */
   readonly classParser?: ClassParserPort;
+  /** ファイルの一覧を読む口。なければ、IaC の構成図の API は 503。 */
+  readonly tree?: TreeListPort;
+  /** Terraform のファイルの文字から、ブロックを読み取る口。なければ、IaC の構成図の API は 503。 */
+  readonly hclParser?: HclParserPort;
   /** 作業中のフォルダーのファイル(指標のレポート)を読む口。なければ、指標の API は 503。 */
   readonly workTree?: WorkTreePort;
   /** 画面に出す、対象の名前。 */
@@ -92,6 +103,21 @@ export function createApp(options: AppOptions = {}): Hono {
     if (git === undefined || classParser === undefined) return c.json({ error: "no-target" }, 503);
     try {
       const result = await loadClassDiagram(git, classParser, c.req.query("ref"));
+      return result.ok ? c.json(result.value) : c.json({ error: result.error }, 400);
+    } catch {
+      // git の出力や、理由の文は、ソースの中身を含みうるので、返さない(constitution II)
+      return c.json({ error: "git-failed" }, 500);
+    }
+  });
+
+  app.get("/api/iac-diagram", async (c) => {
+    c.header("Cache-Control", "no-store");
+    const { git, tree, hclParser } = options;
+    if (git === undefined || tree === undefined || hclParser === undefined) {
+      return c.json({ error: "no-target" }, 503);
+    }
+    try {
+      const result = await loadIacDiagram(git, tree, hclParser, c.req.query("ref"));
       return result.ok ? c.json(result.value) : c.json({ error: result.error }, 400);
     } catch {
       // git の出力や、理由の文は、ソースの中身を含みうるので、返さない(constitution II)

@@ -1,4 +1,5 @@
 // 入口: 標準入力から読み、標準出力へ書く。標準出力は、プロトコルのメッセージだけ。ログは標準エラーへ。
+import hclWasm from "../../node_modules/@tree-sitter-grammars/tree-sitter-hcl/tree-sitter-hcl.wasm";
 import pythonWasm from "../../node_modules/tree-sitter-python/tree-sitter-python.wasm";
 import tsxWasm from "../../node_modules/tree-sitter-typescript/tree-sitter-tsx.wasm";
 import typescriptWasm from "../../node_modules/tree-sitter-typescript/tree-sitter-typescript.wasm";
@@ -18,6 +19,7 @@ const runtime = startMcp({
   parserAssets: {
     runtime: runtimeWasm,
     grammars: {
+      "@tree-sitter-grammars/tree-sitter-hcl/tree-sitter-hcl.wasm": hclWasm,
       "tree-sitter-python/tree-sitter-python.wasm": pythonWasm,
       "tree-sitter-typescript/tree-sitter-typescript.wasm": typescriptWasm,
       "tree-sitter-typescript/tree-sitter-tsx.wasm": tsxWasm,

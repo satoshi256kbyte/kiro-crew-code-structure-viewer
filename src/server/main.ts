@@ -2,6 +2,7 @@ import { basename } from "node:path";
 import { serve, type ServerType } from "@hono/node-server";
 import { createClassParser } from "../adapters/class-parser";
 import { createGitPort } from "../adapters/git";
+import { createHclParser } from "../adapters/hcl-parser";
 import { createRepoLayoutPort } from "../adapters/repo-layout";
 import { createWorkTreePort } from "../adapters/work-tree";
 import { readListenConfig, readTargetConfig } from "../core/config";
@@ -19,13 +20,16 @@ export function startServer(env: Readonly<Record<string, string | undefined>>): 
     const allowed = await realRoots(layout, root === null ? [target] : [target, root]);
     return { allowed, found: await resolveRepo(layout, target, allowed) };
   };
+  const git = targetRepo === null ? null : createGitPort(targetRepo);
   const app = createApp({
     webRoot,
-    ...(targetRepo === null
+    ...(targetRepo === null || git === null
       ? {}
       : {
-          git: createGitPort(targetRepo),
+          git,
+          tree: git,
           classParser: createClassParser(),
+          hclParser: createHclParser(),
           workTree: createWorkTreePort(targetRepo),
           repoName: basename(targetRepo),
           check: async () => {

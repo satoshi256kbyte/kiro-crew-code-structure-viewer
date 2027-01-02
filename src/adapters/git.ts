@@ -1,6 +1,6 @@
 // 対象のリポジトリを読む。git の起動は、ここだけ(constitution I)。読み取りのサブコマンドだけを使う。
 import { execFile } from "node:child_process";
-import type { GitPort } from "../core/ports";
+import type { GitPort, TreeListPort } from "../core/ports";
 
 const MAX_OUTPUT = 256 * 1024 * 1024;
 
@@ -17,7 +17,7 @@ export class GitError extends Error {
   }
 }
 
-export function createGitPort(repo: string): GitPort {
+export function createGitPort(repo: string): GitPort & TreeListPort {
   const env: NodeJS.ProcessEnv = {
     ...process.env,
     GIT_OPTIONAL_LOCKS: "0",
@@ -83,6 +83,12 @@ export function createGitPort(repo: string): GitPort {
       .map((entry) => entry.slice(prefix.length));
   }
 
+  /** コミットの、すべてのファイルのパス。ファイルの名前は、`-z` で区切る。 */
+  async function listFiles(commit: string): Promise<string[]> {
+    const out = await mustRun(["ls-tree", "-r", "-z", "--name-only", commit, "--"]);
+    return out.split("\0").filter((p) => p !== "");
+  }
+
   return {
     async listBranches() {
       const out = await mustRun([
@@ -136,6 +142,13 @@ export function createGitPort(repo: string): GitPort {
       if (point.code !== 0) return null;
       const r = await run(["cat-file", "blob", `${point.stdout.trim()}:${path}`]);
       return r.code === 0 ? r.stdout : null;
+    },
+    async listBranchFiles(branch) {
+      return listFiles(`refs/heads/${branch}`);
+    },
+    async listBaseFiles(base, branch) {
+      const point = await run(["merge-base", `refs/heads/${base}`, `refs/heads/${branch}`]);
+      return point.code === 0 ? listFiles(point.stdout.trim()) : [];
     },
     findClassFiles: (branch, names) =>
       grepClassFiles(`refs/heads/${branch}`, `refs/heads/${branch}:`, names),

@@ -3,6 +3,7 @@ import { createServer, type Server } from "node:http";
 import { basename } from "node:path";
 import { createClassParser, type ParserAssets } from "../adapters/class-parser";
 import { createGitPort } from "../adapters/git";
+import { createHclParser } from "../adapters/hcl-parser";
 import { createRepoLayoutPort } from "../adapters/repo-layout";
 import { createWorkTreePort } from "../adapters/work-tree";
 import { resolveBase } from "../core/change-tree";
@@ -23,17 +24,22 @@ const MAX_READ = 128 * 1024;
 function workspaceFactory(options: AppBackendOptions): () => Promise<Workspace> {
   const layout = createRepoLayoutPort();
   const classParser = createClassParser(options.parserAssets);
+  const hclParser = createHclParser(options.parserAssets);
   return async () => {
     const { allowedRoots } = await loadSettings(options.env);
     return createWorkspace({
       layout,
-      createApi: (location) =>
-        createApp({
-          git: createGitPort(location.root),
+      createApi: (location) => {
+        const git = createGitPort(location.root);
+        return createApp({
+          git,
+          tree: git,
           classParser,
+          hclParser,
           workTree: createWorkTreePort(location.root),
           repoName: basename(location.root),
-        }),
+        });
+      },
       configuredRoots: allowedRoots,
       defaultRepo: allowedRoots[0] ?? "/nonexistent-sabun-miru",
       startDir: "/nonexistent-sabun-miru",
